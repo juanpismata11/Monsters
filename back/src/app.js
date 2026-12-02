@@ -2,12 +2,12 @@
 
 require('dotenv').config()
 
+const path = require("path")
+const fs = require("fs")
 const express = require("express")
 const cors = require("cors")
 
 const routerApi = require('./routes')
-
-const appError = require("./utils/appError.js")
 
 const {
   notFoundHandler,
@@ -64,7 +64,7 @@ app.use((req, res, next) => {
   next();
 })
 
-app.get('/', (req, res) => {
+app.get('/api', (req, res) => {
   res.status(200).json({
     name: "API de monstruos",
     version: "1.0.0",
@@ -87,6 +87,27 @@ app.get("/api/health", (req, res) => {
 })
 
 routerApi(app)
+
+// ---------- frontend (build de Vite en front/dist) ----------
+const FRONT_DIST = path.join(__dirname, "..", "..", "front", "dist")
+const FRONT_INDEX = path.join(FRONT_DIST, "index.html")
+
+app.use(express.static(FRONT_DIST))
+
+// cualquier GET que no sea de la API regresa el index.html del frontend
+app.use((req, res, next) => {
+  if(req.method !== "GET" || req.path.startsWith("/api")){
+    return next()
+  }
+
+  if(!fs.existsSync(FRONT_INDEX)){
+    return next(
+      new AppError(404, "El frontend no esta compilado. Ejecuta: npm run build:front")
+    )
+  }
+
+  res.sendFile(FRONT_INDEX)
+})
 
 app.use(notFoundHandler)
 app.use(logErrors)

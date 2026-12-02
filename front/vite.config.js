@@ -4,4 +4,10 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  server: {
+    // en desarrollo (npm run dev) las peticiones a /api se mandan al backend
+    proxy: {
+      '/api': 'http://localhost:3000',
+    },
+  },
 })

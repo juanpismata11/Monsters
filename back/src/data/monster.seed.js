@@ -6,7 +6,7 @@ const monsters = [
     name: "Godzilla",
     especie: "Godzillasaurus",
     descripcion: "Creo que es un cocodrillo gigante",
-    nivelAmenaza: 7,
+    nivelAmenaza: 4,
     location: { type: "Point", coordinates: [-101.6825, 21.1230] }
   },
   {

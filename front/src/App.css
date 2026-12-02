@@ -107,3 +107,16 @@
 .map-area {
   flex: 1;
 }
+
+.map-error {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 14px;
+}

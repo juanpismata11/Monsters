@@ -13,7 +13,6 @@ const {
 const router = express.Router()
 const service = new MonsterService()
 
-// GET /api/monsters?especie=..&nivelAmenaza=..
 router.get("/", async (req, res) => {
   const monsters = await service.getAll(req.query)
 
@@ -23,14 +22,12 @@ router.get("/", async (req, res) => {
   })
 })
 
-// GET /api/monsters/geojson  (va antes de /:id para que no lo tome como id)
 router.get("/geojson", async (req, res) => {
   const collection = await service.getGeoJSON(req.query)
 
   res.status(200).json(collection)
 })
 
-// GET /api/monsters/near?lng=..&lat=..&maxDistance=..
 router.get("/near", validateNearQuery, async (req, res) => {
   const monsters = await service.getNear(req.query)
 

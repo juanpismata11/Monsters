@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "nodemon src/index",
-    "seed": "node src/data/seed.js"
+    "seed": "node src/data/seed.js",
+    "build:front": "npm --prefix ../front install && npm --prefix ../front run build"
   },
   "keywords": [],
   "author": "",
