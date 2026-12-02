@@ -29,10 +29,11 @@ Instrucciones de uso, API y despliegue: ver [README.md](README.md).
 | 9 | Trazo de zonas | 15 | ✅ | Polígono o rectángulo → nombre → Polygon en MongoDB → se cargan al abrir → ver, filtrar, editar y eliminar |
 | 10 | Diseño de interfaz (3 vistas) | 10 | ✅ | Acceso, mapa táctico y administración. Estilo de consola de vigilancia, avisos de éxito y error, responsivo |
 | 11 | Estructura del backend | 10 | ✅ | Rutas delgadas, un servicio por entidad, validadores, AppError, 404 y errorHandler, códigos 200/201/400/401/404/500 |
+| ★ | Extra: patrones de movimiento | — | ✅ | Rutas por calles (OSRM) guardadas como LineString; posición calculada por tiempo y velocidad, animada en el mapa |
 
 ## 3. Pruebas realizadas
 
-- **API**: `npm test` en `back/`, con 54 casos (sesión, 401, CORS, validaciones, los 3 CRUD, Point y Polygon, `$geoWithin`, `$near`, integridad referencial y borrado en cascada). Todos pasan.
+- **API**: `npm test` en `back/`, con 63 casos (sesión, 401, CORS, validaciones, los 3 CRUD, Point y Polygon, `$geoWithin`, `$near`, integridad referencial y borrado en cascada). Todos pasan.
 - **UI** (Chrome, en `http://localhost:3000`):
   - Validaciones de login y registro, correo duplicado, registro correcto, login y logout, sesión vencida y rutas protegidas.
   - Filtros solos y combinados, con el mapa y la tabla sincronizados.

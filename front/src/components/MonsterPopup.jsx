@@ -4,6 +4,9 @@ import ConfirmButton from "./ConfirmButton"
 import ErrorList from "./ErrorList"
 import ImageInput from "./ImageInput"
 import KaijuImage from "./KaijuImage"
+import MovementFields from "./MovementFields"
+import MovementInfo from "./MovementInfo"
+import { VELOCIDAD_DEFAULT } from "../movement/patterns"
 import { THREAT_LABELS, threatColor } from "./threat"
 import { formatCoord, formatDateTime } from "./format"
 
@@ -15,6 +18,8 @@ function toForm(properties) {
     nivelAmenaza: String(properties.nivelAmenaza),
     categoria: properties.categoria?.id || "",
     imagen: properties.imagen || "",
+    patron: properties.movimiento?.patron || "estatico",
+    velocidad: properties.movimiento?.velocidad || VELOCIDAD_DEFAULT,
   }
 }
 
@@ -61,10 +66,16 @@ function MonsterPopupContent({ feature, categorias, onUpdate, onDelete, onResize
   const [errors, setErrors] = useState([])
   const [busy, setBusy] = useState(false)
 
-  // el popup de Leaflet necesita recalcular su tamaño cuando cambia el contenido
+  // el popup de Leaflet necesita recalcular su tamaño cuando cambia el contenido.
+  // (con ref: el popup se vuelve a pintar cada segundo cuando el monstruo se mueve y
+  // update() en cada pintada haria que el mapa siguiera al popup aunque el usuario lo mueva)
+  const resizeRef = useRef(onResize)
   useEffect(() => {
-    onResize?.()
-  }, [editing, errors, onResize])
+    resizeRef.current = onResize
+  })
+  useEffect(() => {
+    resizeRef.current?.()
+  }, [editing, errors])
 
   const setField = (key) => (e) => setForm({ ...form, [key]: e.target.value })
 
@@ -79,7 +90,11 @@ function MonsterPopupContent({ feature, categorias, onUpdate, onDelete, onResize
     setBusy(true)
     setErrors([])
     try {
+      const actual = properties.movimiento || { patron: "estatico" }
+      const movementChanged = form.patron !== actual.patron || (form.patron !== "estatico" && form.velocidad !== actual.velocidad)
       await onUpdate(properties.id, {
+        // solo si cambio: volver a mandar el mismo patron no reinicia la ruta, pero asi queda claro
+        ...(movementChanged ? { movimiento: { patron: form.patron, velocidad: form.velocidad } } : {}),
         name: form.name,
         especie: form.especie,
         descripcion: form.descripcion,
@@ -147,6 +162,12 @@ function MonsterPopupContent({ feature, categorias, onUpdate, onDelete, onResize
           <ImageInput value={form.imagen} onChange={(imagen) => setForm((f) => ({ ...f, imagen }))} alt={form.name} />
         </div>
 
+        <MovementFields
+          patron={form.patron}
+          velocidad={form.velocidad}
+          onChange={(mov) => setForm((f) => ({ ...f, ...mov }))}
+        />
+
         <label className="field">
           <span className="field-label">Descripción</span>
           <textarea value={form.descripcion} onChange={setField("descripcion")} rows={3} maxLength={400} required />
@@ -180,6 +201,8 @@ function MonsterPopupContent({ feature, categorias, onUpdate, onDelete, onResize
         <em>{properties.especie}</em>
       </p>
       <p className="popup-desc">{properties.descripcion}</p>
+
+      <MovementInfo movimiento={properties.movimiento} live={feature.live} />
 
       <dl className="popup-data">
         <dt>Coordenadas</dt>

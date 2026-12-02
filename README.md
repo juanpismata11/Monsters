@@ -24,6 +24,7 @@ y las consultas `$geoWithin` y `$near` responden "qué hay dentro de esta zona" 
   - Clic en el mapa para registrar un monstruo (nombre, especie, categoría, descripción, imagen, nivel de amenaza y coordenadas).
   - **Imagen del kaiju**: se puede pegar una URL pública o subir un archivo; el archivo se reduce a 640 px, se comprime a JPEG y se guarda en MongoDB como data URL. Se ve en el popup y en la tabla.
   - Popup de cada monstruo para **editarlo o eliminarlo ahí mismo**.
+  - **Patrones de movimiento**: al reportar (o editar) un monstruo se elige cómo se mueve desde ese punto. Ver [Patrones de movimiento](#patrones-de-movimiento).
   - **Zonas**: se dibujan con polígono o rectángulo, se les pone nombre y nivel de riesgo, se guardan como Polygon y se vuelven a cargar al abrir la app. Desde el panel de zonas se pueden ver, filtrar, editar y eliminar.
 - **Búsqueda y filtros en el backend**: `?search=` (nombre parcial, sin importar mayúsculas), `&category=`, `&nivelAmenaza=` y `&zona=` (monstruos dentro del polígono). El resultado se ve en el mapa y en la tabla.
 - **Tabla en vivo**: muestra todos los datos de cada ubicación (menos el ID), con la categoría y el usuario por nombre. Se actualiza sin recargar la página al crear, editar o eliminar, y cada 20 s.
@@ -43,7 +44,7 @@ User ──< Monster >── Categoria        monster.categoria → Categoria   
 | Colección | Campos principales |
 |---|---|
 | `users` | name, email (único), password (bcrypt, `select: false`) |
-| `monsters` | name, especie, descripcion, imagen (URL o data URL), nivelAmenaza (1-5), categoria, createdBy, `location: Point [lng, lat]` + 2dsphere |
+| `monsters` | name, especie, descripcion, imagen (URL o data URL), nivelAmenaza (1-5), categoria, createdBy, `location: Point [lng, lat]` + 2dsphere (posición actual), `movimiento` (patrón, velocidad, inicio, `ruta: LineString`) |
 | `zonas` | name, descripcion, nivelRiesgo (1-5), createdBy, `geometry: Polygon [[[lng, lat], ...]]` + 2dsphere |
 | `categorias` | name (único), descripcion, color |
 | `cazadores` | name, especialidad, rango, telefono, activo |
@@ -53,6 +54,25 @@ Reglas de integridad:
 - No se puede borrar una categoría que todavía tiene monstruos.
 - No se puede borrar un cazador que tiene avistamientos.
 - Al borrar un monstruo también se borran sus avistamientos.
+
+## Patrones de movimiento
+
+| Patrón | Qué hace |
+|---|---|
+| Estático | Se queda en el punto reportado. |
+| Hacia el océano | Avanza por carreteras hasta la costa más cercana (Manzanillo, Lázaro Cárdenas, Tampico, etc.) y se detiene al llegar. |
+| Patrulla urbana | Recorre en bucle calles cercanas (0.5–1.3 km alrededor) sin terminar nunca. |
+| Deambular | Se aleja 8–15 km en una dirección al azar y se detiene. |
+
+Cómo funciona:
+1. Al guardar el patrón, el servidor calcula la ruta **por calles reales** con [OSRM](https://project-osrm.org/) y la guarda como **GeoJSON LineString** (simplificada con Douglas-Peucker). Si OSRM no responde, la ruta es una línea recta.
+2. La posición **no se guarda segundo a segundo**: se calcula como `distancia = offset + velocidad × (ahora − inicio)` sobre la ruta (`back/src/utils/geo.js`).
+3. Un temporizador del servidor copia esa posición a `location` cada 15 s, así los filtros `$geoWithin` (zonas) y `$near` siguen siendo correctos. Moverse no cambia `updatedAt`.
+4. El navegador aplica la misma fórmula (`front/src/movement/geo.js`) cada segundo, sincronizado con la hora del servidor (`serverTime` en `/api/monsters/geojson`): el marcador avanza con una flecha de rumbo, se dibuja la ruta restante y el popup muestra destino, progreso y tiempo estimado.
+5. Cambiar solo la velocidad continúa en la misma ruta sin saltos; cambiar de patrón calcula una ruta nueva desde la posición actual.
+
+API: `POST/PATCH /api/monsters` aceptan `"movimiento": { "patron": "oceano", "velocidad": 40 }` (velocidad en km/h, 1–2000).
+Variables opcionales: `OSRM_URL` (otro servidor OSRM) y `ROUTING_PROVIDER=none` (sin OSRM; lo usan las pruebas).
 
 ## Estructura del backend
 
@@ -119,7 +139,7 @@ npm run build:front         # compila el frontend en front/dist
 npm start                   # Express sirve la API y el frontend en http://localhost:3000
 ```
 
-Pruebas automáticas de la API (54 casos; necesitan un MongoDB, por defecto `mongodb://127.0.0.1:27017/monsters_test`):
+Pruebas automáticas de la API (63 casos; necesitan un MongoDB, por defecto `mongodb://127.0.0.1:27017/monsters_test`):
 
 ```bash
 cd back
@@ -132,7 +152,7 @@ npm test                    # o TEST_MONGODB_URI=... npm test
 |---|---|
 | `profesor@monstruos.com` | `Prueba123` |
 
-(Lo crea `npm run seed`, junto con 15 kaijus de Godzilla, Evangelion y Pacific Rim con su imagen, 3 zonas, 4 categorías, 4 cazadores y 8 avistamientos.)
+(Lo crea `npm run seed`, junto con 15 kaijus de Godzilla, Evangelion y Pacific Rim con su imagen (10 ya en movimiento), 3 zonas, 4 categorías, 4 cazadores y 8 avistamientos.)
 
 ## Despliegue (Render + MongoDB Atlas)
 

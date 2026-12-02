@@ -10,6 +10,7 @@ process.env.MONGODB_URI = process.env.TEST_MONGODB_URI || "mongodb://127.0.0.1:2
 process.env.JWT_SECRET = process.env.JWT_SECRET || "clave_de_pruebas"
 process.env.FRONTEND_ORIGINS = "http://localhost:5173"
 process.env.NODE_ENV = "test"
+process.env.ROUTING_PROVIDER = "none" // sin OSRM: rutas en linea recta (pruebas sin internet)
 
 const mongoose = require("mongoose")
 const app = require("../src/app")
@@ -541,5 +542,129 @@ describe("CRUD cazadores y avistamientos", () => {
     assert.equal((await request("DELETE", `/api/zonas/${ids.zona}`)).status, 200)
     assert.equal((await request("GET", "/api/zonas")).data.count, 0)
     assert.equal((await request("DELETE", `/api/categorias/${ids.espectro}`)).status, 200)
+  })
+})
+
+describe("patrones de movimiento", () => {
+  const geo = require("../src/utils/geo")
+  const { advanceAll } = require("../src/services/movement.service")
+  const MonsterModel = require("../src/models/monster.models")
+  const LEON = [-101.6825, 21.123]
+  const local = {}
+
+  const monsterBody = (extra) => ({
+    name: "Kaiju movil",
+    especie: "Kaiju Categoria III",
+    descripcion: "Prueba de movimiento",
+    nivelAmenaza: 3,
+    categoria: local.categoria,
+    location: { type: "Point", coordinates: LEON },
+    ...extra
+  })
+
+  before(async () => {
+    const { data } = await request("POST", "/api/categorias", { body: { name: "Movil", color: "#00ff00" } })
+    local.categoria = data.data.id
+  })
+
+  test("utilidades: punto a la mitad de una ruta y ruta ciclica", () => {
+    const coords = [[0, 0], [0, 1]]
+    const cum = geo.cumulativeDistances(coords)
+    const half = geo.positionAt(coords, cum, cum[1] / 2)
+    assert.ok(Math.abs(half.coordinates[1] - 0.5) < 1e-6)
+    assert.equal(Math.round(half.heading), 0) // rumbo norte
+
+    // 10 km/h durante 1 h sobre un bucle de ~2.2 km: da varias vueltas y nunca "llega"
+    const state = geo.routeState(
+      { patron: "patrulla", velocidad: 10, inicio: new Date(0), ciclico: true, ruta: { coordinates: [[0, 0], [0, 0.01], [0, 0]] } },
+      new Date(3_600_000)
+    )
+    assert.equal(state.llego, false)
+    assert.ok(state.distance < state.total)
+  })
+
+  test("crear con patron oceano calcula una LineString hacia la costa mas cercana", async () => {
+    const { status, data } = await request("POST", "/api/monsters", {
+      body: monsterBody({ movimiento: { patron: "oceano", velocidad: 40 } })
+    })
+    assert.equal(status, 201)
+    const mov = data.data.movimiento
+    assert.equal(mov.patron, "oceano")
+    assert.equal(mov.ruta.type, "LineString")
+    assert.deepEqual(mov.ruta.coordinates[0], LEON) // empieza donde se reporto
+    assert.match(mov.destino, /Océano|Golfo/)
+    assert.ok(mov.distanciaTotal > 100000)
+    assert.equal(mov.llego, false)
+    local.id = data.data.id
+  })
+
+  test("advanceAll mueve la ubicacion guardada segun la velocidad y el tiempo", async () => {
+    const before = await MonsterModel.findById(local.id).lean()
+    const oneHourLater = new Date(before.movimiento.inicio.getTime() + 3_600_000)
+
+    await advanceAll(oneHourLater)
+
+    const after = await MonsterModel.findById(local.id).lean()
+    const moved = geo.haversine(LEON, after.location.coordinates)
+    assert.ok(moved > 38500 && moved < 41500, `avanzo ${moved} m en 1 h a 40 km/h`)
+    assert.equal(after.updatedAt.getTime(), before.updatedAt.getTime()) // moverse no es una edicion
+  })
+
+  test("cambiar solo la velocidad conserva la ruta sin saltos", async () => {
+    const before = await request("GET", `/api/monsters/${local.id}`)
+    const { status, data } = await request("PATCH", `/api/monsters/${local.id}`, {
+      body: { movimiento: { patron: "oceano", velocidad: 80 } }
+    })
+    assert.equal(status, 200)
+    assert.equal(data.data.movimiento.velocidad, 80)
+    assert.deepEqual(data.data.movimiento.ruta.coordinates, before.data.data.movimiento.ruta.coordinates)
+    const jump = geo.haversine(before.data.data.location.coordinates, data.data.location.coordinates)
+    assert.ok(jump < 200, `salto de ${jump} m`)
+  })
+
+  test("geojson incluye la hora del servidor y la ruta", async () => {
+    const { data } = await request("GET", "/api/monsters/geojson")
+    assert.ok(!Number.isNaN(Date.parse(data.serverTime)))
+    const feature = data.features.find((f) => f.properties.id === local.id)
+    assert.equal(feature.properties.movimiento.ruta.type, "LineString")
+  })
+
+  test("patrulla: ruta en bucle que nunca termina", async () => {
+    const { status, data } = await request("PATCH", `/api/monsters/${local.id}`, { body: { movimiento: { patron: "patrulla" } } })
+    assert.equal(status, 200)
+    const mov = data.data.movimiento
+    assert.equal(mov.ciclico, true)
+    assert.equal(mov.velocidad, 80) // conserva la velocidad anterior
+    assert.deepEqual(mov.ruta.coordinates[0], mov.ruta.coordinates[mov.ruta.coordinates.length - 1])
+    const muchLater = geo.routeState(mov, new Date(Date.now() + 100 * 3_600_000))
+    assert.equal(muchLater.llego, false)
+  })
+
+  test("estatico: el monstruo se queda donde iba", async () => {
+    const before = await request("GET", `/api/monsters/${local.id}`)
+    const { status, data } = await request("PATCH", `/api/monsters/${local.id}`, { body: { movimiento: { patron: "estatico" } } })
+    assert.equal(status, 200)
+    assert.equal(data.data.movimiento.patron, "estatico")
+    assert.equal(data.data.movimiento.ruta, undefined)
+    assert.ok(geo.haversine(before.data.data.location.coordinates, data.data.location.coordinates) < 100)
+  })
+
+  test("al terminar una ruta no ciclica queda marcado como llego", async () => {
+    const { data } = await request("POST", "/api/monsters", {
+      body: monsterBody({ name: "Kaiju veloz", movimiento: { patron: "deambular", velocidad: 2000 } })
+    })
+    const ruta = data.data.movimiento.ruta.coordinates
+    await advanceAll(new Date(Date.now() + 3_600_000))
+    const stored = await MonsterModel.findById(data.data.id).lean()
+    assert.equal(stored.movimiento.llego, true)
+    assert.deepEqual(stored.location.coordinates, ruta[ruta.length - 1])
+  })
+
+  test("movimiento invalido responde 400", async () => {
+    for(const movimiento of [{ patron: "volar" }, { patron: "oceano", velocidad: 0 }, { patron: "oceano", ruta: [] }, "oceano"]){
+      const { status, data } = await request("POST", "/api/monsters", { body: monsterBody({ movimiento }) })
+      assert.equal(status, 400, JSON.stringify(movimiento))
+      assert.match(data.error.details.join(" "), /movimiento|patron|velocidad/i)
+    }
   })
 })

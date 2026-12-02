@@ -1,5 +1,6 @@
 import HudPanel from "./HudPanel"
 import KaijuImage from "./KaijuImage"
+import MovementInfo from "./MovementInfo"
 import { threatColor } from "./threat"
 import { formatCoord, formatDateTime } from "./format"
 
@@ -27,6 +28,7 @@ export default function MonsterTable({ monsters, loading, selectedId, onSelect, 
               <th>Categoría</th>
               <th>Descripción</th>
               <th>Amenaza</th>
+              <th>Movimiento</th>
               <th>Latitud</th>
               <th>Longitud</th>
               <th>Registró</th>
@@ -37,13 +39,13 @@ export default function MonsterTable({ monsters, loading, selectedId, onSelect, 
           <tbody>
             {monsters.length === 0 && (
               <tr>
-                <td colSpan={11} className="empty">
+                <td colSpan={12} className="empty">
                   {loading ? "Buscando…" : "Sin coincidencias"}
                 </td>
               </tr>
             )}
 
-            {monsters.map(({ geometry, properties }) => {
+            {monsters.map(({ geometry, properties, live }) => {
               const [lng, lat] = geometry.coordinates
               return (
                 <tr
@@ -69,6 +71,9 @@ export default function MonsterTable({ monsters, loading, selectedId, onSelect, 
                     <span className="threat-pill" style={{ "--c": threatColor(properties.nivelAmenaza) }}>
                       {properties.nivelAmenaza}/5
                     </span>
+                  </td>
+                  <td className="nowrap">
+                    <MovementInfo movimiento={properties.movimiento} live={live} compact />
                   </td>
                   <td className="mono">{formatCoord(lat)}</td>
                   <td className="mono">{formatCoord(lng)}</td>

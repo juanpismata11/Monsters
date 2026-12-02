@@ -1297,7 +1297,7 @@ td.actions-col {
 
 /* contain: las figuras altas (Ángeles) se ven completas */
 .popup-img {
-  height: 160px;
+  height: 120px;
   object-fit: contain;
 }
 
@@ -1373,4 +1373,156 @@ td.actions-col {
 
 .error-text {
   color: var(--red);
+}
+
+/* ---------- movimiento de monstruos ---------- */
+/* flecha de rumbo alrededor de la mira */
+.reticle .heading {
+  inset: -10px;
+  border-radius: 0;
+  transform: rotate(var(--h));
+  pointer-events: none;
+}
+
+.reticle .heading::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 9px solid var(--c);
+}
+
+.reticle.is-moving .r2 {
+  animation: reticle-pulse 1.2s ease-out infinite;
+}
+
+@keyframes reticle-pulse {
+  from {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+/* destino de la ruta del monstruo seleccionado */
+.route-target {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+}
+
+.route-target i {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--amber);
+  transform: rotate(45deg);
+  box-shadow: 0 0 8px var(--amber);
+}
+
+.movement-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.movement-fields select:disabled {
+  opacity: 0.45;
+}
+
+.mov-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(45, 226, 230, 0.04);
+}
+
+.mov-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.mov-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.mov-static {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.mov-oceano {
+  color: #4d96ff;
+}
+
+.mov-patrulla {
+  color: var(--green);
+}
+
+.mov-deambular {
+  color: var(--amber);
+}
+
+.mov-speed,
+.mov-stats,
+.mov-progress-text {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.mov-dest {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.mov-stats {
+  margin: 0;
+}
+
+.mov-bar {
+  height: 4px;
+  background: rgba(45, 226, 230, 0.12);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.mov-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--cyan-dim), var(--cyan));
+  box-shadow: var(--glow);
+  transition: width 1s linear;
+}
+
+.mov-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* scroll interno del popup (maxHeight de Leaflet) con el estilo del tema */
+.hud-popup .leaflet-popup-scrolled {
+  border: 0;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cyan-dim) transparent;
 }

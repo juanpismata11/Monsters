@@ -2,6 +2,7 @@
 
 const mongoose = require("mongoose")
 const { baseSchemaOptions } = require("./schema.options")
+const { movimientoSchema } = require("./movimiento.schema")
 
 // Ubicacion exacta: cada monstruo avistado es un GeoJSON Point [longitud, latitud]
 const monsterSchema = new mongoose.Schema(
@@ -47,6 +48,11 @@ const monsterSchema = new mongoose.Schema(
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User"
+    },
+    // patron de movimiento y ruta (GeoJSON LineString); "location" es la posicion actual
+    movimiento: {
+      type: movimientoSchema,
+      default: () => ({ patron: "estatico" })
     },
     location: {
       type: {

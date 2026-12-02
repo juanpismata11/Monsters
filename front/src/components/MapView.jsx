@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react"
-import { MapContainer, Marker, Polygon, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet"
+import { Fragment, useEffect, useRef } from "react"
+import { MapContainer, Marker, Polygon, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet"
 import L from "leaflet"
 import "leaflet/dist/leaflet.css"
 // Leaflet-Geoman: complemento para dibujar poligonos sobre el mapa
@@ -16,14 +16,19 @@ const CENTER = [21.13, -101.68] // Leon, Gto. (Leaflet usa [lat, lng])
 // marcador tipo "mira de rastreo"; el tamaño crece con el nivel de amenaza
 const iconCache = new Map()
 
-function reticleIcon(level, selected) {
-  const key = `${level}-${selected}`
+// heading: rumbo en grados si el monstruo se mueve (flecha), null si esta quieto.
+// Se redondea a 15° para reutilizar los iconos
+function reticleIcon(level, selected, heading = null) {
+  const rounded = heading === null ? null : (Math.round(heading / 15) * 15) % 360
+  const key = `${level}-${selected}-${rounded}`
   if (iconCache.has(key)) return iconCache.get(key)
 
   const size = 26 + level * 4
+  const moving = rounded !== null
+  const arrow = moving ? `<i class="heading" style="--h:${rounded}deg"></i>` : ""
   const icon = L.divIcon({
     className: "reticle-icon",
-    html: `<div class="reticle${selected ? " is-selected" : ""}" style="--c:${threatColor(level)};width:${size}px;height:${size}px"><i class="r1"></i><i class="r2"></i><i class="cross"></i></div>`,
+    html: `<div class="reticle${selected ? " is-selected" : ""}${moving ? " is-moving" : ""}" style="--c:${threatColor(level)};width:${size}px;height:${size}px"><i class="r1"></i><i class="r2"></i><i class="cross"></i>${arrow}</div>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],
@@ -38,6 +43,13 @@ const pickedIcon = L.divIcon({
   html: '<div class="picked"><i></i></div>',
   iconSize: [30, 30],
   iconAnchor: [15, 15],
+})
+
+const destinationIcon = L.divIcon({
+  className: "reticle-icon",
+  html: '<div class="route-target"><i></i></div>',
+  iconSize: [18, 18],
+  iconAnchor: [9, 9],
 })
 
 // GeoJSON [lng, lat] -> Leaflet [lat, lng]
@@ -167,6 +179,49 @@ function FocusZone({ zonas, focus }) {
   return null
 }
 
+// rutas de los monstruos en movimiento: lo que les falta por recorrer (punteado).
+// La del monstruo seleccionado se resalta, con lo ya recorrido y el destino
+function MovementRoutes({ monsters, selectedId }) {
+  return monsters.map((feature) => {
+    const { properties, live } = feature
+    if (!live) return null
+
+    const coords = properties.movimiento.ruta.coordinates
+    const color = threatColor(properties.nivelAmenaza)
+    const selected = properties.id === selectedId
+    const cyclic = properties.movimiento.ciclico
+    const current = live.coordinates
+
+    const remaining = cyclic ? coords : [current, ...coords.slice(live.index + 1)]
+    const traveled = cyclic ? [] : [...coords.slice(0, live.index + 1), current]
+    const end = coords[coords.length - 1]
+
+    if (live.llego && !selected) return null
+
+    return (
+      <Fragment key={`route-${properties.id}`}>
+        {selected && traveled.length > 1 && (
+          <Polyline positions={toLatLngs(traveled)} interactive={false} pathOptions={{ color, weight: 2, opacity: 0.3 }} />
+        )}
+        {!live.llego && (
+          <Polyline
+            positions={toLatLngs(remaining)}
+            interactive={false}
+            pathOptions={{ color, weight: selected ? 3 : 2, opacity: selected ? 0.95 : 0.4, dashArray: "6 8" }}
+          />
+        )}
+        {selected && !cyclic && (
+          <Marker position={[end[1], end[0]]} icon={destinationIcon} interactive={false} keyboard={false}>
+            <Tooltip permanent direction="right" offset={[10, 0]} className="hud-tooltip">
+              {properties.movimiento.destino}
+            </Tooltip>
+          </Marker>
+        )}
+      </Fragment>
+    )
+  })
+}
+
 function zoneColor(nivelRiesgo) {
   return threatColor(nivelRiesgo)
 }
@@ -235,6 +290,9 @@ export default function MapView({
           )
         })}
 
+        {/* rutas de movimiento (GeoJSON LineString) */}
+        <MovementRoutes monsters={monsters} selectedId={selection?.id} />
+
         {/* ubicaciones exactas (GeoJSON Point) */}
         {monsters.map((feature) => {
           const { properties, geometry } = feature
@@ -248,7 +306,7 @@ export default function MapView({
                 markerRefs.current[properties.id] = ref
               }}
               position={[lat, lng]}
-              icon={reticleIcon(properties.nivelAmenaza, selected)}
+              icon={reticleIcon(properties.nivelAmenaza, selected, feature.live && !feature.live.llego ? feature.live.heading : null)}
               zIndexOffset={selected ? 1000 : properties.nivelAmenaza * 10}
               eventHandlers={{ click: () => onSelect(properties.id, false) }}
             >
@@ -258,6 +316,7 @@ export default function MapView({
                 }}
                 minWidth={270}
                 maxWidth={320}
+                maxHeight={340}
                 className="hud-popup"
               >
                 <MonsterPopup

@@ -3,6 +3,7 @@
 const app = require("./app")
 const { connectDatabase, disconnectDatabase } = require("./config/database")
 const { getSecret } = require("./utils/jwt")
+const { startMovementTicker } = require("./services/movement.service")
 
 const PORT = Number(process.env.PORT) || 3000
 
@@ -14,7 +15,10 @@ async function startServer() {
     //1. primero la bd
     await connectDatabase()
 
-    //2. solo si se conecto, levantamos el servidor
+    //2. los monstruos con patron de movimiento avanzan solos (la posicion se guarda cada 15 s)
+    const stopMovement = startMovementTicker()
+
+    //3. solo si se conecto, levantamos el servidor
     const server = app.listen(PORT, () => {
       console.log("")
       console.log("============================")
@@ -30,6 +34,7 @@ async function startServer() {
     function shutdown(signal){
       console.log(`\n se recibio la ${signal}. Cerrando servidor`)
 
+      stopMovement()
       server.close( async () => {
         await disconnectDatabase()
         console.log("Servidor cerrado correctamente")

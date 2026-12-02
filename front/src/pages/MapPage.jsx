@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { api, toQueryString } from "../api/client"
 import { useToast } from "../context/ToastContext"
 import HudPanel from "../components/HudPanel"
@@ -9,9 +9,12 @@ import MonsterForm from "../components/MonsterForm"
 import MonsterTable from "../components/MonsterTable"
 import ZonePanel from "../components/ZonePanel"
 import ZoneModal from "../components/ZoneModal"
+import { withLivePosition } from "../movement/geo"
 
 const POLL_MS = 20000 // la tabla y el mapa se sincronizan con MongoDB cada 20 s
 const SEARCH_DELAY_MS = 300 // espera a que el usuario deje de escribir
+
+const MOVE_TICK_MS = 1000 // los monstruos en movimiento avanzan en pantalla cada segundo
 
 const EMPTY_FILTERS = { search: "", category: "", nivelAmenaza: "", zona: "" }
 
@@ -24,6 +27,8 @@ export default function MapPage() {
   const [result, setResult] = useState({ features: [], key: null })
   const [lastUpdate, setLastUpdate] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [clockOffset, setClockOffset] = useState(0) // reloj del servidor - reloj del navegador
+  const [now, setNow] = useState(() => Date.now())
 
   const [categorias, setCategorias] = useState([])
   const [zonas, setZonas] = useState([])
@@ -49,6 +54,7 @@ export default function MapPage() {
       try {
         const body = await api(`/monsters/geojson${toQueryString(appliedFilters)}`, { signal: controller.signal })
         setResult({ features: body.features, key })
+        if (body.serverTime) setClockOffset(Date.parse(body.serverTime) - Date.now())
         setLastUpdate(new Date())
       } catch (error) {
         if (error.name !== "AbortError") toast.error(error)
@@ -150,6 +156,20 @@ export default function MapPage() {
   }
 
   const monsters = result.features
+
+  // posicion "en vivo": se calcula en el navegador con la misma formula que el servidor
+  const hasMoving = monsters.some((f) => f.properties.movimiento && f.properties.movimiento.patron !== "estatico")
+
+  useEffect(() => {
+    if (!hasMoving) return
+    const timer = setInterval(() => setNow(Date.now()), MOVE_TICK_MS)
+    return () => clearInterval(timer)
+  }, [hasMoving])
+
+  const liveMonsters = useMemo(
+    () => monsters.map((feature) => withLivePosition(feature, now + clockOffset)),
+    [monsters, now, clockOffset]
+  )
   // se esta buscando mientras el resultado mostrado no corresponde a los filtros aplicados
   const loading = result.key !== JSON.stringify(appliedFilters)
 
@@ -171,7 +191,7 @@ export default function MapPage() {
       <section className="col-map">
         <HudPanel title="Mapa táctico" code="LEÓN · GTO" className="map-panel">
           <MapView
-            monsters={monsters}
+            monsters={liveMonsters}
             resultKey={result.key}
             zonas={zonas}
             categorias={categorias}
@@ -237,7 +257,7 @@ export default function MapPage() {
 
       <section className="col-table">
         <MonsterTable
-          monsters={monsters}
+          monsters={liveMonsters}
           loading={loading}
           selectedId={selection?.id}
           onSelect={handleSelect}

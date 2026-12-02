@@ -5,6 +5,8 @@ const CategoriaModel = require("../models/categoria.models")
 const ZonaModel = require("../models/zona.models")
 const AvistamientoModel = require("../models/avistamiento.models")
 const AppError = require("../utils/appError")
+const { routeState } = require("../utils/geo")
+const { buildMovimiento, changeSpeed, currentCoordinates } = require("./movement.service")
 
 const DEFAULT_MAX_DISTANCE = 5000 // metros
 
@@ -24,6 +26,18 @@ function cleanImagen(imagen){
   return typeof imagen === "string" ? imagen.trim() : ""
 }
 
+// respuesta con la posicion calculada al instante (la guardada se actualiza cada 15 s)
+function toLiveJSON(monster, now = new Date()){
+  const json = monster.toJSON()
+  const state = routeState(json.movimiento, now)
+
+  if(state){
+    json.location = { type: "Point", coordinates: state.coordinates }
+  }
+
+  return json
+}
+
 class MonsterService{
   constructor(){
     this.model = MonsterModel
@@ -37,18 +51,22 @@ class MonsterService{
       .populate(POPULATE)
       .sort({ createdAt: -1 })
 
-    return monsters.map((monster) => monster.toJSON())
+    return monsters.map((monster) => toLiveJSON(monster))
   }
 
   async getById(id){
     const monster = await this.findOrFail(id)
     await monster.populate(POPULATE)
 
-    return monster.toJSON()
+    return toLiveJSON(monster)
   }
 
   async create(data, userId){
     await this.ensureCategoriaExists(data.categoria)
+
+    const origin = data.location.coordinates // [lng, lat]
+    // con un patron de movimiento se calcula la ruta desde el punto reportado
+    const movimiento = await buildMovimiento(data.movimiento, origin)
 
     const monster = await this.model.create({
       name: data.name.trim(),
@@ -58,15 +76,16 @@ class MonsterService{
       imagen: cleanImagen(data.imagen),
       categoria: data.categoria,
       createdBy: userId,
+      movimiento,
       location: {
         type: "Point",
-        coordinates: data.location.coordinates // [lng, lat]
+        coordinates: origin
       }
     })
 
     await monster.populate(POPULATE)
 
-    return monster.toJSON()
+    return toLiveJSON(monster)
   }
 
   async update(id, changes){
@@ -92,17 +111,12 @@ class MonsterService{
       monster.categoria = changes.categoria
     }
 
-    if(changes.location !== undefined){
-      monster.location = {
-        type: "Point",
-        coordinates: changes.location.coordinates
-      }
-    }
+    await this.applyMovementChanges(monster, changes)
 
     await monster.save()
     await monster.populate(POPULATE)
 
-    return monster.toJSON()
+    return toLiveJSON(monster)
   }
 
   // al eliminar un monstruo tambien se eliminan sus avistamientos
@@ -136,7 +150,7 @@ class MonsterService{
       })
       .populate(POPULATE)
 
-    return monsters.map((monster) => monster.toJSON())
+    return monsters.map((monster) => toLiveJSON(monster))
   }
 
   // FeatureCollection lista para Leaflet
@@ -145,6 +159,8 @@ class MonsterService{
 
     return {
       type: "FeatureCollection",
+      // hora del servidor: el frontend la usa para animar los monstruos con el mismo reloj
+      serverTime: new Date().toISOString(),
       features: monsters.map(({ location, ...properties }) => ({
         type: "Feature",
         geometry: location,
@@ -154,6 +170,38 @@ class MonsterService{
   }
 
   // ---------- auxiliares ----------
+
+  // cambios de movimiento o de ubicacion en un PATCH:
+  //  - mismo patron, solo otra velocidad -> sigue en la misma ruta desde donde va (sin saltos)
+  //  - otro patron, o ya llego, o se movio la ubicacion -> nueva ruta desde la posicion actual
+  //  - patron "estatico" -> se queda donde va en este momento
+  async applyMovementChanges(monster, changes){
+    if(changes.movimiento === undefined && changes.location === undefined) return
+
+    const now = new Date()
+    const actual = monster.movimiento || { patron: "estatico" }
+    const wanted = changes.movimiento || { patron: actual.patron, velocidad: actual.velocidad }
+    const velocidad = wanted.velocidad || actual.velocidad
+
+    const sameRoute =
+      changes.location === undefined &&
+      wanted.patron !== "estatico" &&
+      wanted.patron === actual.patron &&
+      actual.ruta &&
+      !actual.llego
+
+    if(sameRoute){
+      if(velocidad !== actual.velocidad){
+        changeSpeed(actual, velocidad, now)
+        monster.markModified("movimiento")
+      }
+      return
+    }
+
+    const origin = changes.location ? changes.location.coordinates : currentCoordinates(monster, now).map(Number)
+    monster.location = { type: "Point", coordinates: origin }
+    monster.movimiento = await buildMovimiento({ patron: wanted.patron, velocidad }, origin, now)
+  }
 
   async findOrFail(id){
     const monster = await this.model.findById(id)

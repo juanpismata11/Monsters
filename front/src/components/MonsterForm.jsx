@@ -2,9 +2,11 @@ import { useMemo, useState } from "react"
 import Field from "./Field"
 import ErrorList from "./ErrorList"
 import ImageInput from "./ImageInput"
+import MovementFields from "./MovementFields"
+import { VELOCIDAD_DEFAULT } from "../movement/patterns"
 import { THREAT_LABELS } from "./threat"
 
-const EMPTY_FORM = { name: "", especie: "", descripcion: "", nivelAmenaza: "3", categoria: "", imagen: "" }
+const EMPTY_FORM = { name: "", especie: "", descripcion: "", nivelAmenaza: "3", categoria: "", imagen: "", patron: "estatico", velocidad: VELOCIDAD_DEFAULT }
 
 // registro de una ubicacion exacta: nombre, descripcion, categoria y coordenadas (clic en el mapa)
 export default function MonsterForm({ categorias, monsters, pickedPoint, onPickedPointChange, onCreate }) {
@@ -57,9 +59,10 @@ export default function MonsterForm({ categorias, monsters, pickedPoint, onPicke
         nivelAmenaza: Number(form.nivelAmenaza),
         categoria: form.categoria,
         imagen: form.imagen.trim(),
+        movimiento: { patron: form.patron, velocidad: form.velocidad }, // la ruta la calcula el servidor
         location: { type: "Point", coordinates: [pickedPoint.lng, pickedPoint.lat] }, // GeoJSON: [lng, lat]
       })
-      setForm({ ...EMPTY_FORM, categoria: form.categoria })
+      setForm({ ...EMPTY_FORM, categoria: form.categoria, patron: form.patron, velocidad: form.velocidad })
     } catch (error) {
       setErrors(error.messages || [error.message])
     } finally {
@@ -112,6 +115,12 @@ export default function MonsterForm({ categorias, monsters, pickedPoint, onPicke
       <Field label={`Nivel de amenaza: ${form.nivelAmenaza} · ${THREAT_LABELS[form.nivelAmenaza]}`}>
         <input type="range" min={1} max={5} step={1} value={form.nivelAmenaza} onChange={setField("nivelAmenaza")} />
       </Field>
+
+      <MovementFields
+        patron={form.patron}
+        velocidad={form.velocidad}
+        onChange={(mov) => setForm((f) => ({ ...f, ...mov }))}
+      />
 
       <div className="row-2">
         <Field label="Latitud">

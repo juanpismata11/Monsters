@@ -3,6 +3,29 @@
 const { validateBody, validateQuery } = require("./validate")
 const { validatePoint } = require("./geo.rules")
 const { validateImagen } = require("./image.rules")
+const { PATRONES, VELOCIDAD_MAX } = require("../models/movimiento.schema")
+
+// movimiento: { patron: "estatico" | "oceano" | "patrulla" | "deambular", velocidad?: km/h }
+// la ruta la calcula el servidor; el cliente solo elige el patron y la velocidad
+function validateMovimiento(value, errors){
+  if(typeof value !== "object" || value === null || Array.isArray(value)){
+    errors.push("El campo movimiento debe ser un objeto { patron, velocidad }")
+    return
+  }
+
+  const extra = Object.keys(value).filter((key) => key !== "patron" && key !== "velocidad")
+  if(extra.length > 0){
+    errors.push(`Campos no permitidos en movimiento: ${extra.join(", ")}`)
+  }
+
+  if(!PATRONES.includes(value.patron)){
+    errors.push(`El patron de movimiento debe ser uno de: ${PATRONES.join(", ")}`)
+  }
+
+  if(value.velocidad !== undefined && (!Number.isInteger(value.velocidad) || value.velocidad < 1 || value.velocidad > VELOCIDAD_MAX)){
+    errors.push(`La velocidad debe ser un numero entero entre 1 y ${VELOCIDAD_MAX} km/h`)
+  }
+}
 const AppError = require("../utils/appError")
 
 const monsterSchema = {
@@ -12,6 +35,7 @@ const monsterSchema = {
   nivelAmenaza: { label: "nivel de amenaza", type: "integer", required: true, min: 1, max: 5 },
   imagen: { label: "imagen", type: "custom", check: validateImagen },
   categoria: { label: "categoria", type: "objectId", required: true },
+  movimiento: { label: "movimiento", type: "custom", check: validateMovimiento },
   location: { label: "ubicacion", type: "custom", required: true, check: validatePoint }
 }
 

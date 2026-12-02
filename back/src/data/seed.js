@@ -17,6 +17,7 @@ const monsters = require("./monster.seed")
 const zonas = require("./zona.seed")
 const cazadores = require("./cazador.seed")
 const avistamientos = require("./avistamiento.seed")
+const { buildMovimiento, advanceAll } = require("../services/movement.service")
 
 // convierte un arreglo de documentos en un mapa  clave -> ObjectId
 function indexBy(documents, key){
@@ -66,15 +67,28 @@ async function runSeed(){
     console.log(`categorias: ${categoriaDocs.length}`)
 
     // 5. las referencias se escriben por nombre en los archivos y aqui se cambian por ObjectId
-    const monsterDocs = await MonsterModel.create(
-      monsters.map((monster) => ({
+    //    las rutas se piden una por una (con una pausa) para no saturar el servidor de OSRM.
+    //    Cada monstruo "salio" hace 2-15 min, asi que ya va a medio camino
+    const monsterData = []
+    for(const monster of monsters){
+      const inicio = new Date(Date.now() - (2 + Math.random() * 13) * 60_000)
+      const movimiento = await buildMovimiento(monster.movimiento, monster.location.coordinates, inicio)
+      if(monster.movimiento) await new Promise((resolve) => setTimeout(resolve, 300))
+
+      monsterData.push({
         ...monster,
+        movimiento,
         categoria: lookup(categoriaIds, monster.categoria, "la categoria"),
         createdBy: lookup(userIds, monster.createdBy, "el usuario")
-      }))
-    )
+      })
+    }
+
+    const monsterDocs = await MonsterModel.create(monsterData)
+    await advanceAll() // posicion actual de los que ya iban en camino
+    const enMovimiento = monsterDocs.filter((m) => m.movimiento.patron !== "estatico")
+    const porCalles = enMovimiento.filter((m) => m.movimiento.viaCalles).length
     const monsterIds = indexBy(monsterDocs, "name")
-    console.log(`monsters: ${monsterDocs.length}`)
+    console.log(`monsters: ${monsterDocs.length} (${enMovimiento.length} en movimiento, ${porCalles} con ruta por calles)`)
 
     const zonaDocs = await ZonaModel.create(
       zonas.map((zona) => ({

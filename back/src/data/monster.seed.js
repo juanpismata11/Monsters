@@ -3,6 +3,8 @@
 // Kaijus de Godzilla, Neon Genesis Evangelion y Pacific Rim "avistados" en Leon, Gto.
 // - coordenadas en formato GeoJSON: [longitud, latitud]
 // - "categoria" y "createdBy" se resuelven a ObjectId en seed.js
+// - "movimiento": patron (oceano | patrulla | deambular) y velocidad en km/h; seed.js calcula
+//   la ruta por calles con OSRM. Sin "movimiento" el monstruo queda estatico
 // - "imagen" es una URL publica (Wikimedia Commons / wikis de Fandom). El frontend la pide
 //   sin referer porque Fandom bloquea las imagenes enlazadas desde otros sitios.
 const WIKIMEDIA = "https://upload.wikimedia.org/wikipedia/commons/thumb"
@@ -19,6 +21,7 @@ const monsters = [
     categoria: "Titán",
     imagen: `${WIKIMEDIA}/9/99/Godzilla_%281954%29_%28cropped%29.jpg/330px-Godzilla_%281954%29_%28cropped%29.jpg`,
     createdBy: "profesor@monstruos.com",
+    movimiento: { patron: "oceano", velocidad: 40 },
     location: { type: "Point", coordinates: [-101.6825, 21.1230] }
   },
   {
@@ -29,6 +32,7 @@ const monsters = [
     categoria: "Titán",
     imagen: `${WIKIMEDIA}/d/d1/GT3HM_-_King_Ghidorah_on_the_rampage_%28cropped%29.jpg/330px-GT3HM_-_King_Ghidorah_on_the_rampage_%28cropped%29.jpg`,
     createdBy: "juan@correo.com",
+    movimiento: { patron: "deambular", velocidad: 25 },
     location: { type: "Point", coordinates: [-101.6990, 21.1450] }
   },
   {
@@ -39,6 +43,7 @@ const monsters = [
     categoria: "Titán",
     imagen: `${WIKIMEDIA}/9/9c/Mosura_trailer_-_Mothra_flying_%28cropped%29.png/330px-Mosura_trailer_-_Mothra_flying_%28cropped%29.png`,
     createdBy: "paulina@correo.com",
+    movimiento: { patron: "patrulla", velocidad: 15 },
     location: { type: "Point", coordinates: [-101.6460, 21.1380] }
   },
   {
@@ -49,6 +54,7 @@ const monsters = [
     categoria: "Titán",
     imagen: `${WIKIMEDIA}/e/e1/Rodan_half_size_flying_model.png/330px-Rodan_half_size_flying_model.png`,
     createdBy: "mariano@correo.com",
+    movimiento: { patron: "oceano", velocidad: 300 },
     location: { type: "Point", coordinates: [-101.7150, 21.1600] }
   },
   {
@@ -59,6 +65,7 @@ const monsters = [
     categoria: "Mecha",
     imagen: fandom("godzilla", "4/41/Godzilla_vs_Mechagodzilla_1974.jpg", "20120329200431"),
     createdBy: "edgar@correo.com",
+    movimiento: { patron: "patrulla", velocidad: 40 },
     location: { type: "Point", coordinates: [-101.6800, 21.1210] }
   },
 
@@ -91,6 +98,7 @@ const monsters = [
     categoria: "Ángel",
     imagen: fandom("evangelion", "9/93/Zeruel_Front.png", "20220321135949"),
     createdBy: "frida@correo.com",
+    movimiento: { patron: "patrulla", velocidad: 15 },
     location: { type: "Point", coordinates: [-101.6655, 21.1138] }
   },
   {
@@ -111,6 +119,7 @@ const monsters = [
     categoria: "Ángel",
     imagen: fandom("evangelion", "2/27/Gaghiel.png", "20120210045556"),
     createdBy: "javier@correo.com",
+    movimiento: { patron: "oceano", velocidad: 60 },
     location: { type: "Point", coordinates: [-101.6688, 21.1685] }
   },
 
@@ -123,6 +132,7 @@ const monsters = [
     categoria: "Kaiju de la Brecha",
     imagen: fandom("pacificrim", "3/39/Knifehead_Profile.jpg", "20130704075405"),
     createdBy: "paulina@correo.com",
+    movimiento: { patron: "patrulla", velocidad: 40 },
     location: { type: "Point", coordinates: [-101.7105, 21.1402] }
   },
   {
@@ -133,6 +143,7 @@ const monsters = [
     categoria: "Kaiju de la Brecha",
     imagen: fandom("pacificrim", "0/06/Otachi_Concept.jpg", "20140111222557"),
     createdBy: "edgar@correo.com",
+    movimiento: { patron: "deambular", velocidad: 40 },
     location: { type: "Point", coordinates: [-101.6452, 21.1051] }
   },
   {
@@ -153,6 +164,7 @@ const monsters = [
     categoria: "Kaiju de la Brecha",
     imagen: fandom("pacificrim", "8/84/Pacific_rim_slattern.jpg", "20130911020458"),
     createdBy: "javier@correo.com",
+    movimiento: { patron: "oceano", velocidad: 120 },
     location: { type: "Point", coordinates: [-101.6640, 21.1700] }
   },
   {
