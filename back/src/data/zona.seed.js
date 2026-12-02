@@ -4,7 +4,7 @@
 const zonas = [
   {
     name: "Cuarentena Centro Histórico",
-    descripcion: "Perímetro de evacuación por actividad Kaiju.",
+    descripcion: "Perímetro de evacuación: Godzilla y Mechagodzilla en el centro.",
     nivelRiesgo: 5,
     createdBy: "profesor@monstruos.com",
     geometry: {
@@ -20,7 +20,7 @@ const zonas = [
   },
   {
     name: "Perímetro Presa El Palote",
-    descripcion: "Acceso restringido al cuerpo de agua.",
+    descripcion: "Acceso restringido: Gaghiel y Slattern detectados en la presa.",
     nivelRiesgo: 4,
     createdBy: "javier@correo.com",
     geometry: {
@@ -36,7 +36,7 @@ const zonas = [
   },
   {
     name: "Vigilancia Malecón",
-    descripcion: "Patrullaje nocturno por reportes paranormales.",
+    descripcion: "Corredor de avance del Ángel Zeruel.",
     nivelRiesgo: 2,
     createdBy: "frida@correo.com",
     geometry: {

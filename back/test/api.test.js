@@ -270,6 +270,49 @@ describe("monstruos (ubicaciones)", () => {
     ids.llorona = data.data.id
   })
 
+  test("imagen por URL se guarda y se puede quitar con PATCH", async () => {
+    const url = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/99/Godzilla.jpg/330px-Godzilla.jpg"
+    let res = await request("PATCH", `/api/monsters/${ids.godzilla}`, { body: { imagen: url } })
+    assert.equal(res.status, 200)
+    assert.equal(res.data.data.imagen, url)
+
+    res = await request("GET", "/api/monsters/geojson")
+    const feature = res.data.features.find((f) => f.properties.id === ids.godzilla)
+    assert.equal(feature.properties.imagen, url)
+
+    res = await request("PATCH", `/api/monsters/${ids.godzilla}`, { body: { imagen: "" } })
+    assert.equal(res.status, 200)
+    assert.equal(res.data.data.imagen, "")
+  })
+
+  test("imagen subida como data URL se guarda en MongoDB", async () => {
+    // PNG de 1x1 pixel
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    const { status, data } = await request("POST", "/api/monsters", {
+      body: {
+        name: "Mothra",
+        especie: "Polilla",
+        descripcion: "Con imagen subida",
+        nivelAmenaza: 3,
+        categoria: ids.kaiju,
+        imagen: png,
+        location: { type: "Point", coordinates: [-101.6, 21.2] }
+      }
+    })
+    assert.equal(status, 201)
+    const stored = await mongoose.connection.collection("monsters").findOne({ _id: new mongoose.Types.ObjectId(data.data.id) })
+    assert.equal(stored.imagen, png)
+    await request("DELETE", `/api/monsters/${data.data.id}`)
+  })
+
+  test("imagen invalida responde 400", async () => {
+    for(const imagen of ["hola", "ftp://servidor/kaiju.png", "javascript:alert(1)", "data:text/html;base64,PGgxPg=="]){
+      const { status, data } = await request("PATCH", `/api/monsters/${ids.godzilla}`, { body: { imagen } })
+      assert.equal(status, 400, imagen)
+      assert.match(data.error.details.join(" "), /imagen/i)
+    }
+  })
+
   test("validaciones: faltan campos, nivel fuera de rango, coordenadas invertidas", async () => {
     const { status, data } = await request("POST", "/api/monsters", {
       body: {

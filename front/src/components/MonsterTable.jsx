@@ -1,4 +1,5 @@
 import HudPanel from "./HudPanel"
+import KaijuImage from "./KaijuImage"
 import { threatColor } from "./threat"
 import { formatCoord, formatDateTime } from "./format"
 
@@ -20,6 +21,7 @@ export default function MonsterTable({ monsters, loading, selectedId, onSelect, 
         <table className="hud-table">
           <thead>
             <tr>
+              <th>Imagen</th>
               <th>Nombre</th>
               <th>Especie</th>
               <th>Categoría</th>
@@ -35,7 +37,7 @@ export default function MonsterTable({ monsters, loading, selectedId, onSelect, 
           <tbody>
             {monsters.length === 0 && (
               <tr>
-                <td colSpan={10} className="empty">
+                <td colSpan={11} className="empty">
                   {loading ? "Buscando…" : "Sin coincidencias"}
                 </td>
               </tr>
@@ -50,6 +52,9 @@ export default function MonsterTable({ monsters, loading, selectedId, onSelect, 
                   onClick={() => onSelect(properties.id, true)}
                   title="Ver en el mapa"
                 >
+                  <td className="thumb-cell">
+                    <KaijuImage src={properties.imagen} alt={properties.name} className="table-thumb" />
+                  </td>
                   <td className="strong">{properties.name}</td>
                   <td>{properties.especie}</td>
                   <td>

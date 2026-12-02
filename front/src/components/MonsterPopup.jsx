@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react"
 import { useMap } from "react-leaflet"
 import ConfirmButton from "./ConfirmButton"
 import ErrorList from "./ErrorList"
+import ImageInput from "./ImageInput"
+import KaijuImage from "./KaijuImage"
 import { THREAT_LABELS, threatColor } from "./threat"
 import { formatCoord, formatDateTime } from "./format"
 
@@ -12,6 +14,7 @@ function toForm(properties) {
     descripcion: properties.descripcion,
     nivelAmenaza: String(properties.nivelAmenaza),
     categoria: properties.categoria?.id || "",
+    imagen: properties.imagen || "",
   }
 }
 
@@ -82,6 +85,7 @@ function MonsterPopupContent({ feature, categorias, onUpdate, onDelete, onResize
         descripcion: form.descripcion,
         nivelAmenaza: Number(form.nivelAmenaza),
         categoria: form.categoria,
+        imagen: form.imagen.trim(),
       })
       setEditing(false)
     } catch (error) {
@@ -138,6 +142,11 @@ function MonsterPopupContent({ feature, categorias, onUpdate, onDelete, onResize
           <input type="range" min={1} max={5} step={1} value={form.nivelAmenaza} onChange={setField("nivelAmenaza")} />
         </label>
 
+        <div className="field">
+          <span className="field-label">Imagen (URL o archivo)</span>
+          <ImageInput value={form.imagen} onChange={(imagen) => setForm((f) => ({ ...f, imagen }))} alt={form.name} />
+        </div>
+
         <label className="field">
           <span className="field-label">Descripción</span>
           <textarea value={form.descripcion} onChange={setField("descripcion")} rows={3} maxLength={400} required />
@@ -159,6 +168,7 @@ function MonsterPopupContent({ feature, categorias, onUpdate, onDelete, onResize
 
   return (
     <div className="monster-popup">
+      <KaijuImage src={properties.imagen} alt={properties.name} className="popup-img" onLoad={onResize} />
       <p className="popup-kicker" style={{ color }}>
         AMENAZA {properties.nivelAmenaza}/5 · {THREAT_LABELS[properties.nivelAmenaza]?.toUpperCase()}
       </p>

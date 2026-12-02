@@ -1269,3 +1269,108 @@ td.actions-col {
     min-width: 0;
   }
 }
+
+/* ---------- imagenes de monstruos ---------- */
+.kaiju-img {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: #05090b;
+}
+
+.kaiju-img-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 9;
+  background:
+    repeating-linear-gradient(45deg, rgba(45, 226, 230, 0.05) 0 6px, transparent 6px 12px),
+    #05090b;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+
+/* contain: las figuras altas (Ángeles) se ven completas */
+.popup-img {
+  height: 160px;
+  object-fit: contain;
+}
+
+.popup-img.kaiju-img-empty {
+  height: 60px;
+  aspect-ratio: auto;
+}
+
+.thumb-cell {
+  width: 56px;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}
+
+.table-thumb {
+  width: 48px;
+  height: 36px;
+}
+
+.table-thumb.kaiju-img-empty span {
+  font-size: 0;
+}
+
+.table-thumb.kaiju-img-empty span::before {
+  content: "—";
+  font-size: 0.8rem;
+}
+
+.image-input {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.image-input-row {
+  display: flex;
+  gap: 6px;
+}
+
+.image-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.btn-sm {
+  padding: 4px 10px;
+  font-size: 0.7rem;
+}
+
+.image-input-preview {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.image-input-preview .kaiju-img {
+  height: 64px;
+}
+
+.image-input-preview div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.image-input-preview small {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--muted);
+}
+
+.error-text {
+  color: var(--red);
+}

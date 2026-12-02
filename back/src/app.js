@@ -55,7 +55,8 @@ app.use(cors((req, callback) => {
 
 
 //procesar JSON (maximo 100kb por peticion)
-app.use(express.json({limit: "100kb"}))
+// 2mb: deja pasar la imagen de un monstruo subida como data URL (el front la comprime antes)
+app.use(express.json({limit: "2mb"}))
 
 // log de cada peticion (se omite al correr las pruebas)
 app.use((req, res, next) => {

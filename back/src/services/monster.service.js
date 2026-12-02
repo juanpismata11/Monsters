@@ -19,6 +19,11 @@ function escapeRegex(text){
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
+// imagen opcional: URL o data URL ya validada; cualquier valor vacio se guarda como ""
+function cleanImagen(imagen){
+  return typeof imagen === "string" ? imagen.trim() : ""
+}
+
 class MonsterService{
   constructor(){
     this.model = MonsterModel
@@ -50,6 +55,7 @@ class MonsterService{
       especie: data.especie.trim(),
       descripcion: data.descripcion.trim(),
       nivelAmenaza: data.nivelAmenaza,
+      imagen: cleanImagen(data.imagen),
       categoria: data.categoria,
       createdBy: userId,
       location: {
@@ -74,6 +80,11 @@ class MonsterService{
 
     if(changes.nivelAmenaza !== undefined){
       monster.nivelAmenaza = changes.nivelAmenaza
+    }
+
+    // "" (o null) quita la imagen
+    if(changes.imagen !== undefined){
+      monster.imagen = cleanImagen(changes.imagen)
     }
 
     if(changes.categoria !== undefined){

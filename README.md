@@ -21,7 +21,8 @@ y las consultas `$geoWithin` y `$near` responden "qué hay dentro de esta zona" 
 
 - **Inicio de sesión y registro**: las credenciales se validan contra MongoDB (bcrypt), los correos no se pueden repetir y las vistas internas están protegidas.
 - **Mapa táctico**:
-  - Clic en el mapa para registrar un monstruo (nombre, especie, categoría, descripción, nivel de amenaza y coordenadas).
+  - Clic en el mapa para registrar un monstruo (nombre, especie, categoría, descripción, imagen, nivel de amenaza y coordenadas).
+  - **Imagen del kaiju**: se puede pegar una URL pública o subir un archivo; el archivo se reduce a 640 px, se comprime a JPEG y se guarda en MongoDB como data URL. Se ve en el popup y en la tabla.
   - Popup de cada monstruo para **editarlo o eliminarlo ahí mismo**.
   - **Zonas**: se dibujan con polígono o rectángulo, se les pone nombre y nivel de riesgo, se guardan como Polygon y se vuelven a cargar al abrir la app. Desde el panel de zonas se pueden ver, filtrar, editar y eliminar.
 - **Búsqueda y filtros en el backend**: `?search=` (nombre parcial, sin importar mayúsculas), `&category=`, `&nivelAmenaza=` y `&zona=` (monstruos dentro del polígono). El resultado se ve en el mapa y en la tabla.
@@ -42,7 +43,7 @@ User ──< Monster >── Categoria        monster.categoria → Categoria   
 | Colección | Campos principales |
 |---|---|
 | `users` | name, email (único), password (bcrypt, `select: false`) |
-| `monsters` | name, especie, descripcion, nivelAmenaza (1-5), categoria, createdBy, `location: Point [lng, lat]` + 2dsphere |
+| `monsters` | name, especie, descripcion, imagen (URL o data URL), nivelAmenaza (1-5), categoria, createdBy, `location: Point [lng, lat]` + 2dsphere |
 | `zonas` | name, descripcion, nivelRiesgo (1-5), createdBy, `geometry: Polygon [[[lng, lat], ...]]` + 2dsphere |
 | `categorias` | name (único), descripcion, color |
 | `cazadores` | name, especialidad, rango, telefono, activo |
@@ -118,7 +119,7 @@ npm run build:front         # compila el frontend en front/dist
 npm start                   # Express sirve la API y el frontend en http://localhost:3000
 ```
 
-Pruebas automáticas de la API (51 casos; necesitan un MongoDB, por defecto `mongodb://127.0.0.1:27017/monsters_test`):
+Pruebas automáticas de la API (54 casos; necesitan un MongoDB, por defecto `mongodb://127.0.0.1:27017/monsters_test`):
 
 ```bash
 cd back
@@ -131,7 +132,7 @@ npm test                    # o TEST_MONGODB_URI=... npm test
 |---|---|
 | `profesor@monstruos.com` | `Prueba123` |
 
-(Lo crea `npm run seed`, junto con 10 monstruos, 3 zonas, 6 categorías, 4 cazadores y 7 avistamientos.)
+(Lo crea `npm run seed`, junto con 15 kaijus de Godzilla, Evangelion y Pacific Rim con su imagen, 3 zonas, 4 categorías, 4 cazadores y 8 avistamientos.)
 
 ## Despliegue (Render + MongoDB Atlas)
 

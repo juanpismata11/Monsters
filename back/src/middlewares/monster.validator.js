@@ -2,6 +2,7 @@
 
 const { validateBody, validateQuery } = require("./validate")
 const { validatePoint } = require("./geo.rules")
+const { validateImagen } = require("./image.rules")
 const AppError = require("../utils/appError")
 
 const monsterSchema = {
@@ -9,6 +10,7 @@ const monsterSchema = {
   especie: { label: "especie", type: "string", required: true, min: 2, max: 80 },
   descripcion: { label: "descripcion", type: "string", required: true, min: 2, max: 400 },
   nivelAmenaza: { label: "nivel de amenaza", type: "integer", required: true, min: 1, max: 5 },
+  imagen: { label: "imagen", type: "custom", check: validateImagen },
   categoria: { label: "categoria", type: "objectId", required: true },
   location: { label: "ubicacion", type: "custom", required: true, check: validatePoint }
 }

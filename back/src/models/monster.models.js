@@ -24,6 +24,13 @@ const monsterSchema = new mongoose.Schema(
       trim: true,
       maxlength: 400
     },
+    // imagen del monstruo: URL publica (https://...) o imagen subida desde la app,
+    // guardada en MongoDB como data URL (data:image/jpeg;base64,...). Vacio = sin imagen
+    imagen: {
+      type: String,
+      trim: true,
+      default: ""
+    },
     nivelAmenaza: {
       type: Number,
       required: true,

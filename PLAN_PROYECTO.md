@@ -32,7 +32,7 @@ Instrucciones de uso, API y despliegue: ver [README.md](README.md).
 
 ## 3. Pruebas realizadas
 
-- **API**: `npm test` en `back/`, con 51 casos (sesión, 401, CORS, validaciones, los 3 CRUD, Point y Polygon, `$geoWithin`, `$near`, integridad referencial y borrado en cascada). Todos pasan.
+- **API**: `npm test` en `back/`, con 54 casos (sesión, 401, CORS, validaciones, los 3 CRUD, Point y Polygon, `$geoWithin`, `$near`, integridad referencial y borrado en cascada). Todos pasan.
 - **UI** (Chrome, en `http://localhost:3000`):
   - Validaciones de login y registro, correo duplicado, registro correcto, login y logout, sesión vencida y rutas protegidas.
   - Filtros solos y combinados, con el mapa y la tabla sincronizados.
@@ -47,6 +47,6 @@ Instrucciones de uso, API y despliegue: ver [README.md](README.md).
 - [ ] `npm run seed` contra Atlas, para cargar el usuario de prueba `profesor@monstruos.com` / `Prueba123` y sus datos.
 - [ ] **Render**: crear un Web Service desde el repo (`render.yaml` incluido: root `back`, build `npm install && npm run build:front`, start `npm start`) y capturar `MONGODB_URI`.
 - [ ] Probar la URL pública completa.
-- [ ] `git push` del commit a GitHub y confirmar que el repositorio es **público**.
+- [ ] Confirmar que el repositorio de GitHub es **público**.
 - [ ] Que todos los integrantes conozcan el código (regla de "dominio del código") y tengan commits propios.
 - [ ] **Reporte PDF**: portada, problemática, desarrollo paso a paso (estructura del backend y modelos, ver el README), capturas de cada fila de la rúbrica y una conclusión por integrante.

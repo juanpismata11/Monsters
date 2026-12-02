@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react"
 import Field from "./Field"
 import ErrorList from "./ErrorList"
+import ImageInput from "./ImageInput"
 import { THREAT_LABELS } from "./threat"
 
-const EMPTY_FORM = { name: "", especie: "", descripcion: "", nivelAmenaza: "3", categoria: "" }
+const EMPTY_FORM = { name: "", especie: "", descripcion: "", nivelAmenaza: "3", categoria: "", imagen: "" }
 
 // registro de una ubicacion exacta: nombre, descripcion, categoria y coordenadas (clic en el mapa)
 export default function MonsterForm({ categorias, monsters, pickedPoint, onPickedPointChange, onCreate }) {
@@ -55,6 +56,7 @@ export default function MonsterForm({ categorias, monsters, pickedPoint, onPicke
         descripcion: form.descripcion,
         nivelAmenaza: Number(form.nivelAmenaza),
         categoria: form.categoria,
+        imagen: form.imagen.trim(),
         location: { type: "Point", coordinates: [pickedPoint.lng, pickedPoint.lat] }, // GeoJSON: [lng, lat]
       })
       setForm({ ...EMPTY_FORM, categoria: form.categoria })
@@ -100,6 +102,12 @@ export default function MonsterForm({ categorias, monsters, pickedPoint, onPicke
       <Field label="Descripción">
         <textarea value={form.descripcion} onChange={setField("descripcion")} rows={3} maxLength={400} />
       </Field>
+
+      {/* div y no label: el campo tiene varios controles (URL, subir, quitar) */}
+      <div className="field">
+        <span className="field-label">Imagen (URL o archivo)</span>
+        <ImageInput value={form.imagen} onChange={(imagen) => setForm((f) => ({ ...f, imagen }))} alt={form.name || "Monstruo"} />
+      </div>
 
       <Field label={`Nivel de amenaza: ${form.nivelAmenaza} · ${THREAT_LABELS[form.nivelAmenaza]}`}>
         <input type="range" min={1} max={5} step={1} value={form.nivelAmenaza} onChange={setField("nivelAmenaza")} />

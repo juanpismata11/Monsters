@@ -1,12 +1,10 @@
 "use strict";
 
 const categorias = [
-  { name: "Kaiju", descripcion: "Criaturas colosales que amenazan ciudades enteras.", color: "#ff3b4e" },
-  { name: "Ángel", descripcion: "Entidades de origen desconocido con patrones de energia anomalos.", color: "#ffd166" },
-  { name: "Bioarma", descripcion: "Organismos creados o modificados en laboratorio.", color: "#b388ff" },
-  { name: "Críptido", descripcion: "Criaturas de leyendas locales con avistamientos sin confirmar.", color: "#3cff9e" },
-  { name: "Espectro", descripcion: "Presencias paranormales sin forma fisica estable.", color: "#2de2e6" },
-  { name: "Acuático", descripcion: "Criaturas que habitan presas, rios y cuerpos de agua.", color: "#4d96ff" }
+  { name: "Titán", descripcion: "Kaijus clásicos de la saga de Godzilla: criaturas colosales de la era antigua.", color: "#ff3b4e" },
+  { name: "Ángel", descripcion: "Entidades de Evangelion con patrón azul y campo AT. Atacan una a la vez.", color: "#ffd166" },
+  { name: "Kaiju de la Brecha", descripcion: "Kaijus de Pacific Rim que cruzan una grieta interdimensional. Se clasifican por categorías I a V.", color: "#4d96ff" },
+  { name: "Mecha", descripcion: "Armas robóticas a escala kaiju, construidas para combatirlos o imitarlos.", color: "#b388ff" }
 ]
 
 module.exports = categorias
