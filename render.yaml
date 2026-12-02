@@ -3,6 +3,7 @@ services:
   - type: web
     name: centinela-monstruos
     runtime: node
+    plan: free
     rootDir: back
     buildCommand: npm install && npm run build:front
     startCommand: npm start
