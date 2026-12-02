@@ -7,12 +7,17 @@ const AppError = require("../utils/appError")
 
 const DEFAULT_MAX_DISTANCE = 5000 // metros
 
+// evita que caracteres como . * ( ) se interpreten como expresion regular
+function escapeRegex(text){
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
 class MonsterService{
   constructor(){
     this.model = MonsterModel
   }
 
-  // filtros opcionales: especie, nivelAmenaza
+  // filtros opcionales: ver buildFilter
   async getAll(filters = {}){
     const query = this.buildFilter(filters)
     const monsters = await this.model.find(query).sort({ createdAt: -1 })
@@ -133,18 +138,38 @@ class MonsterService{
     return monster
   }
 
-  buildFilter({ especie, nivelAmenaza }){
+  // lista de especies (categorias) registradas, para llenar el filtro del frontend
+  async getCategories(){
+    const categories = await this.model.distinct("especie")
+
+    return categories.sort((a, b) => a.localeCompare(b, "es"))
+  }
+
+  // filtros opcionales:
+  //   search       -> nombre (texto parcial, sin importar mayusculas)
+  //   category     -> especie (texto parcial, sin importar mayusculas). Alias: especie
+  //   nivelAmenaza -> nivel de amenaza exacto (1 a 5)
+  buildFilter({ search, category, especie, nivelAmenaza }){
     const query = {}
 
-    if(especie){
-      query.especie = String(especie).trim()
+    const text = typeof search === "string" ? search.trim() : ""
+
+    if(text){
+      query.name = { $regex: escapeRegex(text), $options: "i" }
     }
 
-    if(nivelAmenaza !== undefined){
+    const categoryValue = category ?? especie
+    const categoryText = typeof categoryValue === "string" ? categoryValue.trim() : ""
+
+    if(categoryText){
+      query.especie = { $regex: escapeRegex(categoryText), $options: "i" }
+    }
+
+    if(nivelAmenaza !== undefined && nivelAmenaza !== ""){
       const nivel = Number(nivelAmenaza)
 
-      if(!Number.isInteger(nivel)){
-        throw new AppError(400, "El filtro nivelAmenaza debe ser un numero entero")
+      if(!Number.isInteger(nivel) || nivel < 1 || nivel > 5){
+        throw new AppError(400, "El filtro nivelAmenaza debe ser un numero entero entre 1 y 5")
       }
 
       query.nivelAmenaza = nivel

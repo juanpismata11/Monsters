@@ -71,8 +71,9 @@ app.get('/api', (req, res) => {
     endpoints: {
       health: "/api/health",
       users: "/api/users",
-      monsters: "/api/monsters",
-      geojson: "/api/monsters/geojson",
+      monsters: "/api/monsters?search=&category=&nivelAmenaza=",
+      categories: "/api/monsters/categories",
+      geojson: "/api/monsters/geojson?search=&category=&nivelAmenaza=",
       near: "/api/monsters/near?lng=&lat=&maxDistance="
     }
   })

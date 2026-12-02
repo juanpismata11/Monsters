@@ -1,73 +1,98 @@
-import { useEffect, useState } from "react"
-import { MapContainer, TileLayer, CircleMarker, Popup } from "react-leaflet"
+import { useEffect, useRef } from "react"
+import { MapContainer, TileLayer, CircleMarker, Marker, Popup, useMap, useMapEvents } from "react-leaflet"
+import L from "leaflet"
 import "leaflet/dist/leaflet.css"
+import { THREAT_COLORS } from "./threatColors"
 
-const REFRESH_MS = 5 * 60 * 1000 // 5 minutos
+// marcador del punto elegido para el nuevo monstruo (sin depender de imagenes de leaflet)
+const pickedIcon = L.divIcon({
+  className: "picked-marker",
+  html: "<span></span>",
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+})
 
-// color del punto segun el nivel de amenaza (1 a 5)
-const THREAT_COLORS = {
-  1: "#2e9e5b",
-  2: "#8bbf3a",
-  3: "#e0b000",
-  4: "#e8702a",
-  5: "#d62f2f",
+// clic en el mapa -> coordenadas para el formulario
+function ClickHandler({ onMapClick }) {
+  useMapEvents({
+    click(e) {
+      onMapClick({ lat: Number(e.latlng.lat.toFixed(6)), lng: Number(e.latlng.lng.toFixed(6)) })
+    },
+  })
+  return null
 }
 
-export default function MapView() {
-  const [monsters, setMonsters] = useState([])
-  const [error, setError] = useState(null)
+// centra el mapa y abre el popup del monstruo seleccionado (desde la tabla)
+function FlyToSelected({ monsters, selectedId, markerRefs }) {
+  const map = useMap()
 
   useEffect(() => {
-    let cancelled = false
+    if (!selectedId) return
+    const feature = monsters.find((f) => f.properties.id === selectedId)
+    if (!feature) return
 
-    async function loadMonsters() {
-      try {
-        const res = await fetch("/api/monsters/geojson")
+    const [lng, lat] = feature.geometry.coordinates
+    map.flyTo([lat, lng], Math.max(map.getZoom(), 15), { duration: 0.6 })
+    markerRefs.current[selectedId]?.openPopup()
+  }, [map, monsters, selectedId, markerRefs])
 
-        if (!res.ok) throw new Error(`Error ${res.status}`)
+  return null
+}
 
-        const collection = await res.json()
+// si el resultado del filtro cambia, ajusta la vista a los monstruos encontrados
+function FitToResults({ monsters }) {
+  const map = useMap()
+  const ids = monsters.map((f) => f.properties.id).join(",")
 
-        if (!cancelled) {
-          setMonsters(collection.features)
-          setError(null)
-        }
-      } catch (err) {
-        if (!cancelled) setError(`No se pudieron cargar los monstruos (${err.message})`)
-      }
-    }
+  useEffect(() => {
+    if (monsters.length === 0) return
+    const bounds = L.latLngBounds(monsters.map((f) => [f.geometry.coordinates[1], f.geometry.coordinates[0]]))
+    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 })
+    // solo cuando cambia el conjunto de resultados
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, ids])
 
-    loadMonsters()
-    // se vuelve a consultar para que aparezcan los monstruos recien creados
-    const timer = setInterval(loadMonsters, REFRESH_MS)
+  return null
+}
 
-    return () => {
-      cancelled = true
-      clearInterval(timer)
-    }
-  }, [])
+export default function MapView({ monsters, error, selectedId, onSelect, pickedPoint, onMapClick }) {
+  const markerRefs = useRef({})
 
   return (
-    <div style={{ position: "relative" }}>
+    <div className="map-view">
       {error && <div className="map-error">{error}</div>}
+      <div className="map-hint">Haz clic en el mapa para ubicar un nuevo monstruo</div>
 
-      <MapContainer center={[21.122, -101.68]} zoom={13} style={{ height: "100vh", width: "100%" }}>
+      <MapContainer center={[21.122, -101.68]} zoom={13} style={{ height: "100%", width: "100%" }}>
         <TileLayer
           attribution="&copy; OpenStreetMap"
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
+        <ClickHandler onMapClick={onMapClick} />
+        <FitToResults monsters={monsters} />
+        <FlyToSelected monsters={monsters} selectedId={selectedId} markerRefs={markerRefs} />
+
         {monsters.map(({ geometry, properties }) => {
           // GeoJSON guarda [lng, lat]; Leaflet usa [lat, lng]
           const [lng, lat] = geometry.coordinates
           const color = THREAT_COLORS[properties.nivelAmenaza] || "#666"
+          const selected = properties.id === selectedId
 
           return (
             <CircleMarker
               key={properties.id}
+              ref={(ref) => { markerRefs.current[properties.id] = ref }}
               center={[lat, lng]}
               radius={6 + properties.nivelAmenaza * 2}
-              pathOptions={{ color, fillColor: color, fillOpacity: 0.7, weight: 2 }}
+              bubblingMouseEvents={false} // que el clic en un monstruo no mueva el punto del formulario
+              pathOptions={{
+                color: selected ? "#111" : color,
+                fillColor: color,
+                fillOpacity: 0.7,
+                weight: selected ? 4 : 2,
+              }}
+              eventHandlers={{ click: () => onSelect(properties.id) }}
             >
               <Popup>
                 <strong>{properties.name}</strong>
@@ -80,6 +105,12 @@ export default function MapView() {
             </CircleMarker>
           )
         })}
+
+        {pickedPoint && (
+          <Marker position={[pickedPoint.lat, pickedPoint.lng]} icon={pickedIcon}>
+            <Popup>Ubicación del nuevo monstruo</Popup>
+          </Marker>
+        )}
       </MapContainer>
     </div>
   )
