@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from "react"
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef } from "react"
 import { MapContainer, Marker, Polygon, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet"
 import L from "leaflet"
 import "leaflet/dist/leaflet.css"
@@ -226,6 +226,54 @@ function zoneColor(nivelRiesgo) {
   return threatColor(nivelRiesgo)
 }
 
+// ---------- marcadores y popups ----------
+
+// datos "en vivo" de cada monstruo (id -> feature), para el contenido de los popups.
+// react-leaflet llama popup.update() cada vez que cambian los children del <Popup>, y update()
+// recalcula el alto y regresa el scroll hasta arriba. Como el monstruo se mueve cada segundo,
+// los children del <Popup> son un elemento fijo que lee la posicion de este contexto.
+const LiveFeatures = createContext(new Map())
+
+function LivePopupContent({ id, ...props }) {
+  const feature = useContext(LiveFeatures).get(id)
+  if (!feature) return null
+  return <MonsterPopup feature={feature} {...props} />
+}
+
+function MonsterMarker({ feature, selected, onSelect, categorias, onUpdate, onDelete, registerMarker }) {
+  const { properties, geometry } = feature
+  const { id, nivelAmenaza } = properties
+  const [lng, lat] = geometry.coordinates
+  const popupRef = useRef(null)
+
+  const onResize = useCallback(() => popupRef.current?.update(), [])
+  const eventHandlers = useMemo(() => ({ click: () => onSelect(id, false) }), [onSelect, id])
+
+  // elemento estable: solo cambia si cambian las categorias o los callbacks (casi nunca)
+  const content = useMemo(
+    () => (
+      <LivePopupContent id={id} categorias={categorias} onUpdate={onUpdate} onDelete={onDelete} onResize={onResize} />
+    ),
+    [id, categorias, onUpdate, onDelete, onResize]
+  )
+
+  const heading = feature.live && !feature.live.llego ? feature.live.heading : null
+
+  return (
+    <Marker
+      ref={(ref) => registerMarker(id, ref)}
+      position={[lat, lng]}
+      icon={reticleIcon(nivelAmenaza, selected, heading)}
+      zIndexOffset={selected ? 1000 : nivelAmenaza * 10}
+      eventHandlers={eventHandlers}
+    >
+      <Popup ref={popupRef} minWidth={270} maxWidth={320} maxHeight={340} className="hud-popup">
+        {content}
+      </Popup>
+    </Marker>
+  )
+}
+
 // ---------- mapa ----------
 
 export default function MapView({
@@ -244,7 +292,10 @@ export default function MapView({
   activeZoneId,
 }) {
   const markerRefs = useRef({})
-  const popupRefs = useRef({})
+  const registerMarker = useCallback((id, ref) => {
+    markerRefs.current[id] = ref
+  }, [])
+  const liveById = useMemo(() => new Map(monsters.map((f) => [f.properties.id, f])), [monsters])
   const latRef = useRef(null)
   const lngRef = useRef(null)
 
@@ -294,42 +345,20 @@ export default function MapView({
         <MovementRoutes monsters={monsters} selectedId={selection?.id} />
 
         {/* ubicaciones exactas (GeoJSON Point) */}
-        {monsters.map((feature) => {
-          const { properties, geometry } = feature
-          const [lng, lat] = geometry.coordinates
-          const selected = properties.id === selection?.id
-
-          return (
-            <Marker
-              key={properties.id}
-              ref={(ref) => {
-                markerRefs.current[properties.id] = ref
-              }}
-              position={[lat, lng]}
-              icon={reticleIcon(properties.nivelAmenaza, selected, feature.live && !feature.live.llego ? feature.live.heading : null)}
-              zIndexOffset={selected ? 1000 : properties.nivelAmenaza * 10}
-              eventHandlers={{ click: () => onSelect(properties.id, false) }}
-            >
-              <Popup
-                ref={(ref) => {
-                  popupRefs.current[properties.id] = ref
-                }}
-                minWidth={270}
-                maxWidth={320}
-                maxHeight={340}
-                className="hud-popup"
-              >
-                <MonsterPopup
-                  feature={feature}
-                  categorias={categorias}
-                  onUpdate={onUpdate}
-                  onDelete={onDelete}
-                  onResize={() => popupRefs.current[properties.id]?.update()}
-                />
-              </Popup>
-            </Marker>
-          )
-        })}
+        <LiveFeatures.Provider value={liveById}>
+          {monsters.map((feature) => (
+            <MonsterMarker
+              key={feature.properties.id}
+              feature={feature}
+              selected={feature.properties.id === selection?.id}
+              onSelect={onSelect}
+              categorias={categorias}
+              onUpdate={onUpdate}
+              onDelete={onDelete}
+              registerMarker={registerMarker}
+            />
+          ))}
+        </LiveFeatures.Provider>
 
         {pickedPoint && Number.isFinite(pickedPoint.lat) && Number.isFinite(pickedPoint.lng) && (
           <Marker position={[pickedPoint.lat, pickedPoint.lng]} icon={pickedIcon} interactive={false} />
