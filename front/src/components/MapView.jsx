@@ -1,117 +1,304 @@
 import { useEffect, useRef } from "react"
-import { MapContainer, TileLayer, CircleMarker, Marker, Popup, useMap, useMapEvents } from "react-leaflet"
+import { MapContainer, Marker, Polygon, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet"
 import L from "leaflet"
 import "leaflet/dist/leaflet.css"
-import { THREAT_COLORS } from "./threatColors"
+// Leaflet-Geoman: complemento para dibujar poligonos sobre el mapa
+import "@geoman-io/leaflet-geoman-free"
+import "@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css"
+import MonsterPopup from "./MonsterPopup"
+import { threatColor } from "./threat"
+import { formatCoord } from "./format"
 
-// marcador del punto elegido para el nuevo monstruo (sin depender de imagenes de leaflet)
+const CENTER = [21.13, -101.68] // Leon, Gto. (Leaflet usa [lat, lng])
+
+// ---------- iconos ----------
+
+// marcador tipo "mira de rastreo"; el tamaño crece con el nivel de amenaza
+const iconCache = new Map()
+
+function reticleIcon(level, selected) {
+  const key = `${level}-${selected}`
+  if (iconCache.has(key)) return iconCache.get(key)
+
+  const size = 26 + level * 4
+  const icon = L.divIcon({
+    className: "reticle-icon",
+    html: `<div class="reticle${selected ? " is-selected" : ""}" style="--c:${threatColor(level)};width:${size}px;height:${size}px"><i class="r1"></i><i class="r2"></i><i class="cross"></i></div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
+  })
+
+  iconCache.set(key, icon)
+  return icon
+}
+
 const pickedIcon = L.divIcon({
-  className: "picked-marker",
-  html: "<span></span>",
-  iconSize: [22, 22],
-  iconAnchor: [11, 11],
+  className: "reticle-icon",
+  html: '<div class="picked"><i></i></div>',
+  iconSize: [30, 30],
+  iconAnchor: [15, 15],
 })
 
-// clic en el mapa -> coordenadas para el formulario
-function ClickHandler({ onMapClick }) {
-  useMapEvents({
+// GeoJSON [lng, lat] -> Leaflet [lat, lng]
+const toLatLngs = (ring) => ring.map(([lng, lat]) => [lat, lng])
+
+// ---------- componentes auxiliares dentro del mapa ----------
+
+// clic en el mapa -> coordenadas para el formulario (no mientras se dibuja una zona)
+// ademas escribe la posicion del cursor directo en el DOM (sin re-renderizar el mapa)
+function ClickHandler({ onMapClick, latRef, lngRef }) {
+  const map = useMapEvents({
     click(e) {
+      if (map.pm?.globalDrawModeEnabled()) return
       onMapClick({ lat: Number(e.latlng.lat.toFixed(6)), lng: Number(e.latlng.lng.toFixed(6)) })
+    },
+    mousemove(e) {
+      if (latRef.current) latRef.current.textContent = `LAT ${formatCoord(e.latlng.lat)}`
+      if (lngRef.current) lngRef.current.textContent = `LNG ${formatCoord(e.latlng.lng)}`
     },
   })
   return null
 }
 
-// centra el mapa y abre el popup del monstruo seleccionado (desde la tabla)
-function FlyToSelected({ monsters, selectedId, markerRefs }) {
+// barra de Geoman: solo dibujar poligonos y rectangulos
+function GeomanControls({ onZoneDrawn }) {
+  const map = useMap()
+  const callback = useRef(onZoneDrawn)
+
+  useEffect(() => {
+    callback.current = onZoneDrawn
+  }, [onZoneDrawn])
+
+  useEffect(() => {
+    map.pm.setLang("es")
+    map.pm.addControls({
+      position: "topleft",
+      drawMarker: false,
+      drawCircleMarker: false,
+      drawPolyline: false,
+      drawCircle: false,
+      drawText: false,
+      drawRectangle: true,
+      drawPolygon: true,
+      editMode: false,
+      dragMode: false,
+      cutPolygon: false,
+      removalMode: false,
+      rotateMode: false,
+    })
+    map.pm.setGlobalOptions({
+      snappable: true,
+      templineStyle: { color: "#ffc94a" },
+      hintlineStyle: { color: "#ffc94a", dashArray: "5 5" },
+      pathOptions: { color: "#ffc94a", fillColor: "#ffc94a", fillOpacity: 0.15, weight: 2 },
+    })
+
+    // al terminar el trazo: se toma la geometria GeoJSON ([lng, lat], anillo cerrado)
+    // y se quita la capa temporal; la zona se dibuja de nuevo cuando se guarda en MongoDB
+    function handleCreate(e) {
+      const geometry = e.layer.toGeoJSON().geometry
+      map.removeLayer(e.layer)
+      callback.current(geometry)
+    }
+
+    map.on("pm:create", handleCreate)
+
+    return () => {
+      map.off("pm:create", handleCreate)
+      map.pm.removeControls()
+    }
+  }, [map])
+
+  return null
+}
+
+// ajusta la vista a los resultados cuando cambia la busqueda (no en cada recarga)
+function FitToResults({ monsters, resultKey }) {
+  const map = useMap()
+  const lastKey = useRef(null)
+
+  useEffect(() => {
+    if (resultKey === null || resultKey === lastKey.current) return
+    lastKey.current = resultKey
+    if (monsters.length === 0) return
+
+    const bounds = L.latLngBounds(monsters.map((f) => [f.geometry.coordinates[1], f.geometry.coordinates[0]]))
+    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 })
+  }, [map, monsters, resultKey])
+
+  return null
+}
+
+// centra el mapa y abre el popup del monstruo seleccionado desde la tabla
+function FlyToSelected({ monsters, selection, markerRefs }) {
   const map = useMap()
 
   useEffect(() => {
-    if (!selectedId) return
-    const feature = monsters.find((f) => f.properties.id === selectedId)
+    if (!selection?.id) return
+    const feature = monsters.find((f) => f.properties.id === selection.id)
     if (!feature) return
 
     const [lng, lat] = feature.geometry.coordinates
-    map.flyTo([lat, lng], Math.max(map.getZoom(), 15), { duration: 0.6 })
-    markerRefs.current[selectedId]?.openPopup()
-  }, [map, monsters, selectedId, markerRefs])
+    const target = L.latLng(lat, lng)
+
+    if (selection.fly) {
+      map.flyTo(target, Math.max(map.getZoom(), 15), { duration: 0.6 })
+      map.once("moveend", () => markerRefs.current[selection.id]?.openPopup())
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, selection])
 
   return null
 }
 
-// si el resultado del filtro cambia, ajusta la vista a los monstruos encontrados
-function FitToResults({ monsters }) {
+// vuela a la zona elegida en el panel de zonas
+function FocusZone({ zonas, focus }) {
   const map = useMap()
-  const ids = monsters.map((f) => f.properties.id).join(",")
 
   useEffect(() => {
-    if (monsters.length === 0) return
-    const bounds = L.latLngBounds(monsters.map((f) => [f.geometry.coordinates[1], f.geometry.coordinates[0]]))
-    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 })
-    // solo cuando cambia el conjunto de resultados
+    if (!focus) return
+    const zona = zonas.find((z) => z.id === focus.id)
+    if (!zona) return
+    map.flyToBounds(L.latLngBounds(toLatLngs(zona.geometry.coordinates[0])), { padding: [60, 60], duration: 0.6 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, ids])
+  }, [map, focus])
 
   return null
 }
 
-export default function MapView({ monsters, error, selectedId, onSelect, pickedPoint, onMapClick }) {
+function zoneColor(nivelRiesgo) {
+  return threatColor(nivelRiesgo)
+}
+
+// ---------- mapa ----------
+
+export default function MapView({
+  monsters,
+  resultKey,
+  zonas,
+  categorias,
+  selection,
+  onSelect,
+  pickedPoint,
+  onMapClick,
+  onUpdate,
+  onDelete,
+  onZoneDrawn,
+  zoneFocus,
+  activeZoneId,
+}) {
   const markerRefs = useRef({})
+  const popupRefs = useRef({})
+  const latRef = useRef(null)
+  const lngRef = useRef(null)
 
   return (
     <div className="map-view">
-      {error && <div className="map-error">{error}</div>}
-      <div className="map-hint">Haz clic en el mapa para ubicar un nuevo monstruo</div>
-
-      <MapContainer center={[21.122, -101.68]} zoom={13} style={{ height: "100%", width: "100%" }}>
+      <MapContainer center={CENTER} zoom={13} className="leaflet-map" zoomControl={false}>
+        {/* mapa base de OpenStreetMap; se oscurece y tiñe con CSS (.leaflet-tile-pane) */}
         <TileLayer
-          attribution="&copy; OpenStreetMap"
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          maxZoom={19}
         />
 
-        <ClickHandler onMapClick={onMapClick} />
-        <FitToResults monsters={monsters} />
-        <FlyToSelected monsters={monsters} selectedId={selectedId} markerRefs={markerRefs} />
+        <ZoomControlRight />
+        <ClickHandler onMapClick={onMapClick} latRef={latRef} lngRef={lngRef} />
+        <GeomanControls onZoneDrawn={onZoneDrawn} />
+        <FitToResults monsters={monsters} resultKey={resultKey} />
+        <FlyToSelected monsters={monsters} selection={selection} markerRefs={markerRefs} />
+        <FocusZone zonas={zonas} focus={zoneFocus} />
 
-        {monsters.map(({ geometry, properties }) => {
-          // GeoJSON guarda [lng, lat]; Leaflet usa [lat, lng]
-          const [lng, lat] = geometry.coordinates
-          const color = THREAT_COLORS[properties.nivelAmenaza] || "#666"
-          const selected = properties.id === selectedId
-
+        {/* zonas guardadas en MongoDB (GeoJSON Polygon) */}
+        {zonas.map((zona) => {
+          const color = zoneColor(zona.nivelRiesgo)
+          const active = zona.id === activeZoneId
           return (
-            <CircleMarker
-              key={properties.id}
-              ref={(ref) => { markerRefs.current[properties.id] = ref }}
-              center={[lat, lng]}
-              radius={6 + properties.nivelAmenaza * 2}
-              bubblingMouseEvents={false} // que el clic en un monstruo no mueva el punto del formulario
+            <Polygon
+              key={`${zona.id}-${zona.updatedAt}`}
+              positions={toLatLngs(zona.geometry.coordinates[0])}
               pathOptions={{
-                color: selected ? "#111" : color,
+                color,
+                weight: active ? 3 : 2,
+                dashArray: active ? null : "6 6",
                 fillColor: color,
-                fillOpacity: 0.7,
-                weight: selected ? 4 : 2,
+                fillOpacity: active ? 0.2 : 0.08,
               }}
-              eventHandlers={{ click: () => onSelect(properties.id) }}
             >
-              <Popup>
-                <strong>{properties.name}</strong>
+              <Tooltip sticky className="hud-tooltip">
+                <strong>{zona.name}</strong>
                 <br />
-                <em>{properties.especie}</em>
-                <br />
-                Nivel de amenaza: {properties.nivelAmenaza} / 5
-                <p style={{ margin: "6px 0 0" }}>{properties.descripcion}</p>
-              </Popup>
-            </CircleMarker>
+                Riesgo {zona.nivelRiesgo}/5 · {zona.totalMonstruos} monstruo(s)
+              </Tooltip>
+            </Polygon>
           )
         })}
 
-        {pickedPoint && (
-          <Marker position={[pickedPoint.lat, pickedPoint.lng]} icon={pickedIcon}>
-            <Popup>Ubicación del nuevo monstruo</Popup>
-          </Marker>
+        {/* ubicaciones exactas (GeoJSON Point) */}
+        {monsters.map((feature) => {
+          const { properties, geometry } = feature
+          const [lng, lat] = geometry.coordinates
+          const selected = properties.id === selection?.id
+
+          return (
+            <Marker
+              key={properties.id}
+              ref={(ref) => {
+                markerRefs.current[properties.id] = ref
+              }}
+              position={[lat, lng]}
+              icon={reticleIcon(properties.nivelAmenaza, selected)}
+              zIndexOffset={selected ? 1000 : properties.nivelAmenaza * 10}
+              eventHandlers={{ click: () => onSelect(properties.id, false) }}
+            >
+              <Popup
+                ref={(ref) => {
+                  popupRefs.current[properties.id] = ref
+                }}
+                minWidth={270}
+                maxWidth={320}
+                className="hud-popup"
+              >
+                <MonsterPopup
+                  feature={feature}
+                  categorias={categorias}
+                  onUpdate={onUpdate}
+                  onDelete={onDelete}
+                  onResize={() => popupRefs.current[properties.id]?.update()}
+                />
+              </Popup>
+            </Marker>
+          )
+        })}
+
+        {pickedPoint && Number.isFinite(pickedPoint.lat) && Number.isFinite(pickedPoint.lng) && (
+          <Marker position={[pickedPoint.lat, pickedPoint.lng]} icon={pickedIcon} interactive={false} />
         )}
       </MapContainer>
+
+      {/* decoracion HUD encima del mapa (no recibe clics) */}
+      <div className="map-overlay" aria-hidden="true">
+        <span className="map-crosshair" />
+        <span className="map-scan" />
+      </div>
+
+      <div className="map-readout">
+        <span ref={latRef}>LAT --.-----</span>
+        <span ref={lngRef}>LNG ---.-----</span>
+        <span>{monsters.length} OBJETIVOS</span>
+        <span>{zonas.length} ZONAS</span>
+      </div>
     </div>
   )
+}
+
+function ZoomControlRight() {
+  const map = useMap()
+  useEffect(() => {
+    const control = L.control.zoom({ position: "topright", zoomInTitle: "Acercar", zoomOutTitle: "Alejar" })
+    control.addTo(map)
+    return () => control.remove()
+  }, [map])
+  return null
 }

@@ -1,52 +1,81 @@
-import { THREAT_COLORS } from "./threatColors"
+import HudPanel from "./HudPanel"
+import { threatColor } from "./threat"
+import { formatCoord, formatDateTime } from "./format"
 
-// resultados del filtro; al hacer clic en una fila el mapa vuela al monstruo
-export default function MonsterTable({ monsters, loading, selectedId, onSelect }) {
+// tabla de ubicaciones registradas: todos los datos excepto el ID
+// (la categoria y el usuario se muestran por nombre gracias al populate del backend)
+export default function MonsterTable({ monsters, loading, selectedId, onSelect, lastUpdate }) {
   return (
-    <section className="monster-table">
-      <header>
-        <span>Resultados</span>
-        <span>{loading ? "Buscando…" : `${monsters.length} monstruo(s)`}</span>
-      </header>
-
+    <HudPanel
+      title="Registro de ubicaciones"
+      code="DB-LIVE"
+      className="table-panel"
+      actions={
+        <span className="live-indicator">
+          <i /> EN VIVO · {lastUpdate ? lastUpdate.toLocaleTimeString("es-MX") : "--:--:--"}
+        </span>
+      }
+    >
       <div className="table-scroll">
-        <table>
+        <table className="hud-table">
           <thead>
             <tr>
               <th>Nombre</th>
               <th>Especie</th>
+              <th>Categoría</th>
+              <th>Descripción</th>
               <th>Amenaza</th>
+              <th>Latitud</th>
+              <th>Longitud</th>
+              <th>Registró</th>
+              <th>Creado</th>
+              <th>Actualizado</th>
             </tr>
           </thead>
           <tbody>
-            {monsters.length === 0 && !loading && (
+            {monsters.length === 0 && (
               <tr>
-                <td colSpan={3} className="empty">Sin coincidencias</td>
+                <td colSpan={10} className="empty">
+                  {loading ? "Buscando…" : "Sin coincidencias"}
+                </td>
               </tr>
             )}
 
             {monsters.map(({ geometry, properties }) => {
               const [lng, lat] = geometry.coordinates
-
               return (
                 <tr
                   key={properties.id}
                   className={properties.id === selectedId ? "selected" : ""}
-                  onClick={() => onSelect(properties.id)}
-                  title={`Ver en el mapa (${lat.toFixed(5)}, ${lng.toFixed(5)})`}
+                  onClick={() => onSelect(properties.id, true)}
+                  title="Ver en el mapa"
                 >
-                  <td>{properties.name}</td>
+                  <td className="strong">{properties.name}</td>
                   <td>{properties.especie}</td>
                   <td>
-                    <span className="threat-dot" style={{ background: THREAT_COLORS[properties.nivelAmenaza] }} />
-                    {properties.nivelAmenaza}/5
+                    <span className="chip" style={{ "--chip": properties.categoria?.color || "#2de2e6" }}>
+                      {properties.categoria?.name || "—"}
+                    </span>
                   </td>
+                  <td className="desc" title={properties.descripcion}>
+                    {properties.descripcion}
+                  </td>
+                  <td>
+                    <span className="threat-pill" style={{ "--c": threatColor(properties.nivelAmenaza) }}>
+                      {properties.nivelAmenaza}/5
+                    </span>
+                  </td>
+                  <td className="mono">{formatCoord(lat)}</td>
+                  <td className="mono">{formatCoord(lng)}</td>
+                  <td>{properties.createdBy?.name || "—"}</td>
+                  <td className="mono nowrap">{formatDateTime(properties.createdAt)}</td>
+                  <td className="mono nowrap">{formatDateTime(properties.updatedAt)}</td>
                 </tr>
               )
             })}
           </tbody>
         </table>
       </div>
-    </section>
+    </HudPanel>
   )
 }

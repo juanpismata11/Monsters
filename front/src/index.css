@@ -1,104 +1,322 @@
+/* ==========================================================
+   Tema "consola de vigilancia": fondo oscuro, lineas cian,
+   lecturas en ambar y alertas en rojo.
+   ========================================================== */
+
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  --bg: #02080a;
+  --bg-2: #04121a;
+  --panel: rgba(5, 22, 30, 0.82);
+  --panel-solid: #061922;
+  --panel-2: rgba(9, 34, 44, 0.9);
+  --line: rgba(45, 226, 230, 0.22);
+  --line-strong: rgba(45, 226, 230, 0.55);
+  --cyan: #2de2e6;
+  --cyan-dim: #1a9ea3;
+  --green: #3cff9e;
+  --amber: #ffc94a;
+  --red: #ff3b4e;
+  --text: #cdf6f7;
+  --muted: #6c9ca3;
+  --font-ui: "Rajdhani", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Share Tech Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --radius: 4px;
+  --glow: 0 0 12px rgba(45, 226, 230, 0.35);
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
+  color-scheme: dark;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.4;
   color: var(--text);
   background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
-body {
+html,
+body,
+#root {
+  height: 100%;
   margin: 0;
 }
 
-#root {
-  width: 100%;
-  min-height: 100svh;
+body {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(45, 226, 230, 0.12), transparent 60%),
+    linear-gradient(rgba(45, 226, 230, 0.035) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgba(45, 226, 230, 0.035) 1px, transparent 1px) 0 0 / 40px 40px,
+    var(--bg);
+}
+
+/* lineas de barrido tipo monitor */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
+  z-index: 9999;
+  mix-blend-mode: multiply;
 }
 
 h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
 p {
   margin: 0;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+a {
+  color: var(--cyan);
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+.mono {
+  font-family: var(--font-mono);
+}
+
+::selection {
+  background: rgba(45, 226, 230, 0.35);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(45, 226, 230, 0.25);
+  border-radius: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- controles de formulario ---------- */
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input:not([type="checkbox"]):not([type="range"]):not([type="color"]),
+select,
+textarea {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(2, 12, 16, 0.85);
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  color: var(--text);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--cyan);
+  box-shadow: var(--glow);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #3f6a70;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 56px;
+}
+
+select option {
+  background: var(--panel-solid);
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--amber);
+}
+
+input[type="checkbox"] {
+  accent-color: var(--cyan);
+  width: 16px;
+  height: 16px;
+}
+
+input[type="color"] {
+  width: 44px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.field-hint {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.color-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* ---------- botones ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: rgba(45, 226, 230, 0.06);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cyan);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, box-shadow 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.btn:hover:not(:disabled) {
+  background: rgba(45, 226, 230, 0.16);
+  box-shadow: var(--glow);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, rgba(45, 226, 230, 0.32), rgba(45, 226, 230, 0.14));
+  border-color: var(--cyan);
+  color: #e9feff;
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.btn-danger {
+  background: transparent;
+  border-color: rgba(255, 59, 78, 0.45);
+  color: #ff8794;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: rgba(255, 59, 78, 0.14);
+  box-shadow: 0 0 12px rgba(255, 59, 78, 0.35);
+}
+
+.btn-danger.armed {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+  animation: pulse-red 0.9s ease-in-out infinite;
+}
+
+.btn-block {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 0.88rem;
+}
+
+.btn-icon {
+  padding: 2px 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+@keyframes pulse-red {
+  50% {
+    box-shadow: 0 0 16px rgba(255, 59, 78, 0.75);
+  }
+}
+
+/* ---------- mensajes ---------- */
+
+.error-list {
+  margin: 0;
+  padding: 8px 10px 8px 26px;
+  border: 1px solid rgba(255, 59, 78, 0.45);
+  border-left: 3px solid var(--red);
+  border-radius: var(--radius);
+  background: rgba(255, 59, 78, 0.08);
+  font-size: 0.86rem;
+  color: #ffb3bb;
+}
+
+.notice {
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 201, 74, 0.45);
+  border-left: 3px solid var(--amber);
+  border-radius: var(--radius);
+  background: rgba(255, 201, 74, 0.08);
+  font-size: 0.86rem;
+  color: #ffe3a3;
+}
+
+.empty {
+  padding: 16px;
+  text-align: center;
+  font-family: var(--font-mono);
+  color: var(--muted);
 }

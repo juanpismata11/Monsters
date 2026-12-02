@@ -2,11 +2,15 @@
 
 const app = require("./app")
 const { connectDatabase, disconnectDatabase } = require("./config/database")
+const { getSecret } = require("./utils/jwt")
 
 const PORT = Number(process.env.PORT) || 3000
 
 async function startServer() {
   try{
+    //0. sin JWT_SECRET no se pueden firmar los tokens de sesion
+    getSecret()
+
     //1. primero la bd
     await connectDatabase()
 
@@ -37,7 +41,7 @@ async function startServer() {
     process.on("SIGTERM", () => shutdown("SIGTERM"))
 
   } catch(error){
-    console.error("No se pudo conectar a mongodb,", error.message)
+    console.error("No se pudo iniciar el servidor:", error.message)
     process.exit(1)
   }
 }

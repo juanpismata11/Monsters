@@ -1,23 +1,26 @@
 "use strict"
-const mongoose = require("mongoose")
 
+const mongoose = require("mongoose")
+const { baseSchemaOptions } = require("./schema.options")
+
+// Ubicacion exacta: cada monstruo avistado es un GeoJSON Point [longitud, latitud]
 const monsterSchema = new mongoose.Schema(
   {
     name: {
       type: String,
-      required: true,
+      required: [true, "El nombre es obligatorio"],
       trim: true,
       maxlength: 80
     },
     especie: {
       type: String,
-      required: true,
+      required: [true, "La especie es obligatoria"],
       trim: true,
       maxlength: 80
     },
     descripcion: {
       type: String,
-      required: true,
+      required: [true, "La descripcion es obligatoria"],
       trim: true,
       maxlength: 400
     },
@@ -27,6 +30,17 @@ const monsterSchema = new mongoose.Schema(
       min: 1,
       max: 5
     },
+    // relacion por referencia: monstruo -> categoria
+    categoria: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Categoria",
+      required: [true, "La categoria es obligatoria"]
+    },
+    // relacion por referencia: monstruo -> usuario que lo registro
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User"
+    },
     location: {
       type: {
         type: String,
@@ -34,25 +48,16 @@ const monsterSchema = new mongoose.Schema(
         default: "Point"
       },
       coordinates: {
-        type: [Number],
+        type: [Number], // [longitud, latitud]
         required: true
       }
-    },
-  }, { 
-    timestamps: true,
-      toJSON: {
-      versionKey: false,
-      transform(doc, ret){
-        ret.id = ret._id.toString();
-        delete ret._id
-        return ret
-      }
     }
-  }
+  },
+  baseSchemaOptions
 )
 
-//indice geoespacial: permite consultar por ceercania, las agregamos mas adelante
-monsterSchema.index({location: "2dsphere"})
+// indice geoespacial: permite consultas $near y $geoWithin
+monsterSchema.index({ location: "2dsphere" })
 
 const MonsterModel = mongoose.model("Monster", monsterSchema)
 

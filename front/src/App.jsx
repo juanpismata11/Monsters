@@ -1,19 +1,32 @@
-import { useState } from "react"
-import Login from "./pages/Login"
-import Register from "./pages/Register"
+import { Navigate, Route, Routes } from "react-router-dom"
+import ProtectedRoute from "./components/ProtectedRoute"
+import AppLayout from "./components/AppLayout"
+import AuthPage from "./pages/AuthPage"
 import MapPage from "./pages/MapPage"
-import "./App.css"
+import AdminPage from "./pages/AdminPage"
 
+// vistas:
+//  /login y /registro -> inicio de sesion / registro (publicas)
+//  /mapa              -> mapa + tabla de ubicaciones + zonas
+//  /admin             -> CRUD de categorias, cazadores y avistamientos
 export default function App() {
-  const [page, setPage] = useState("login")
+  return (
+    <Routes>
+      <Route path="/login" element={<AuthPage key="login" mode="login" />} />
+      <Route path="/registro" element={<AuthPage key="register" mode="register" />} />
 
-  if (page === "register") {
-    return <Register onRegister={() => setPage("login")} goToLogin={() => setPage("login")} />
-  }
+      <Route
+        element={
+          <ProtectedRoute>
+            <AppLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/mapa" element={<MapPage />} />
+        <Route path="/admin" element={<AdminPage />} />
+      </Route>
 
-  if (page === "map") {
-    return <MapPage onLogout={() => setPage("login")} />
-  }
-
-  return <Login onLogin={() => setPage("map")} goToRegister={() => setPage("register")} />
+      <Route path="*" element={<Navigate to="/mapa" replace />} />
+    </Routes>
+  )
 }

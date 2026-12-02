@@ -1,9 +1,8 @@
 "use strict"
 
-const mongoose = require("mongoose")
-
 const UserModel = require("../models/user.models")
 const AppError = require("../utils/appError")
+const { signToken } = require("../utils/jwt")
 
 class UserService{
   constructor(){
@@ -13,44 +12,31 @@ class UserService{
   async getAll(){
     const users = await this.model.find().sort({ createdAt: -1 })
 
-    return users.map((user) => this.toPublic(user))
+    return users.map((user) => user.toJSON())
   }
 
   async getById(id){
-    const user = mongoose.isValidObjectId(id)
-      ? await this.model.findById(id)
-      : null
+    const user = await this.findOrFail(id)
 
-    if(!user){
-      throw new AppError(404, `No se encontro el usuario con el id ${id}`)
-    }
-
-    return this.toPublic(user)
+    return user.toJSON()
   }
 
   async register({ name, email, password }){
     const normalizedEmail = email.trim().toLowerCase()
 
-    const exists = await this.model.exists({ email: normalizedEmail })
+    await this.ensureEmailAvailable(normalizedEmail)
 
-    if(exists){
-      throw new AppError(409, "Ya existe un usuario con ese correo")
-    }
+    // la contraseña se cifra en el pre("save") del modelo
+    const user = await this.model.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      password
+    })
 
-    try{
-      // la contraseña se cifra en el pre("save") del modelo
-      const user = await this.model.create({
-        name: name.trim(),
-        email: normalizedEmail,
-        password
-      })
-
-      return this.toPublic(user)
-    } catch(error){
-      throw this.toAppError(error)
-    }
+    return user.toJSON()
   }
 
+  // regresa el token de sesion y los datos publicos del usuario
   async login({ email, password }){
     const user = await this.model
       .findOne({ email: email.trim().toLowerCase() })
@@ -60,71 +46,87 @@ class UserService{
       throw new AppError(401, "Correo o contraseña incorrectos")
     }
 
-    return this.toPublic(user)
+    const data = user.toJSON()
+
+    return {
+      token: signToken(data),
+      user: data
+    }
   }
 
-  async update(id, changes){
-    const user = mongoose.isValidObjectId(id)
-      ? await this.model.findById(id)
-      : null
+  // datos del usuario dueño del token (si ya no existe, la sesion no es valida)
+  async getProfile(id){
+    const user = await this.model.findById(id)
 
     if(!user){
-      throw new AppError(404, `No se encontro el usuario con el id ${id}`)
+      throw new AppError(401, "La sesion ya no es valida, inicia sesion de nuevo")
     }
+
+    return user.toJSON()
+  }
+
+  async update(id, changes, currentUserId){
+    this.ensureSelf(id, currentUserId)
+
+    const user = await this.findOrFail(id)
 
     if(changes.name !== undefined){
       user.name = changes.name.trim()
     }
 
     if(changes.email !== undefined){
-      user.email = changes.email.trim().toLowerCase()
+      const normalizedEmail = changes.email.trim().toLowerCase()
+
+      if(normalizedEmail !== user.email){
+        await this.ensureEmailAvailable(normalizedEmail)
+        user.email = normalizedEmail
+      }
     }
 
     if(changes.password !== undefined){
       user.password = changes.password
     }
 
-    try{
-      return this.toPublic(await user.save())
-    } catch(error){
-      throw this.toAppError(error)
-    }
+    return (await user.save()).toJSON()
   }
 
-  async delete(id){
-    const user = mongoose.isValidObjectId(id)
-      ? await this.model.findByIdAndDelete(id)
-      : null
+  async delete(id, currentUserId){
+    this.ensureSelf(id, currentUserId)
+
+    const user = await this.model.findByIdAndDelete(id)
 
     if(!user){
       throw new AppError(404, `No se encontro el usuario con el id ${id}`)
     }
 
-    return this.toPublic(user)
+    return user.toJSON()
   }
 
   // ---------- auxiliares ----------
 
-  // nunca regresar la contraseña (ni cifrada) al cliente
-  toPublic(user){
-    const { password, __v, ...data } = user.toJSON()
+  async findOrFail(id){
+    const user = await this.model.findById(id)
 
-    return data
+    if(!user){
+      throw new AppError(404, `No se encontro el usuario con el id ${id}`)
+    }
+
+    return user
   }
 
-  // convierte errores de mongoose en AppError
-  toAppError(error){
-    if(error.code === 11000){
-      return new AppError(409, "Ya existe un usuario con ese correo")
+  async ensureEmailAvailable(email){
+    const exists = await this.model.exists({ email })
+
+    if(exists){
+      throw new AppError(400, "Ya existe un usuario registrado con ese correo")
     }
+  }
 
-    if(error.name === "ValidationError"){
-      const details = Object.values(error.errors).map((e) => e.message)
-
-      return new AppError(400, "La informacion enviada no es valida", details)
+  // un usuario solo puede editar o eliminar su propia cuenta
+  ensureSelf(id, currentUserId){
+    if(id !== currentUserId){
+      throw new AppError(403, "Solo puedes modificar tu propia cuenta")
     }
-
-    return error
   }
 }
 

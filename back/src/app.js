@@ -1,6 +1,6 @@
 "use strict"
 
-require('dotenv').config()
+require('dotenv').config({ quiet: true })
 
 const path = require("path")
 const fs = require("fs")
@@ -26,33 +26,41 @@ const allowedOrigins = (process.env.FRONTEND_ORIGINS || '')
 
 
 
-app.use(cors({
-  origin(origin, callback){
-    //postamn, rest client y curl no siempre envian origin
-    if(!origin){
-      return callback(null, true)
-    }
-
-    //si no se configuraron origenes, se permite todo (en desarrollo)
-    if(allowedOrigins.length === 0 ){
-      return callback(null, true)
-    }
-
-    if(allowedOrigins.includes(origin)){
-      return callback(null, true)
-    }
-
-    return callback(
-      new AppError(403, `El origen ${origin} no esta permitido en cors`)
-    )
+// el mismo servidor sirve el frontend: su propio origen siempre se permite
+function isSameOrigin(origin, req){
+  try{
+    return new URL(origin).host === req.get("host")
+  } catch {
+    return false
   }
+}
+
+app.use(cors((req, callback) => {
+  const origin = req.get("origin")
+
+  //postman, rest client y curl no siempre envian origin
+  if(!origin || isSameOrigin(origin, req)){
+    return callback(null, { origin: true })
+  }
+
+  //si no se configuraron origenes, se permite todo (en desarrollo)
+  if(allowedOrigins.length === 0 || allowedOrigins.includes(origin)){
+    return callback(null, { origin: true })
+  }
+
+  return callback(
+    new AppError(403, `El origen ${origin} no esta permitido en cors`)
+  )
 }))
 
 
 //procesar JSON (maximo 100kb por peticion)
 app.use(express.json({limit: "100kb"}))
 
+// log de cada peticion (se omite al correr las pruebas)
 app.use((req, res, next) => {
+  if(process.env.NODE_ENV === "test") return next()
+
   const startTime = Date.now()
   
   res.on("finish", () => {
@@ -69,12 +77,17 @@ app.get('/api', (req, res) => {
     name: "API de monstruos",
     version: "1.0.0",
     endpoints: {
-      health: "/api/health",
-      users: "/api/users",
-      monsters: "/api/monsters?search=&category=&nivelAmenaza=",
-      categories: "/api/monsters/categories",
-      geojson: "/api/monsters/geojson?search=&category=&nivelAmenaza=",
-      near: "/api/monsters/near?lng=&lat=&maxDistance="
+      health: "GET /api/health",
+      register: "POST /api/users/register",
+      login: "POST /api/users/login",
+      perfil: "GET /api/users/me (token)",
+      monsters: "/api/monsters?search=&category=&nivelAmenaza=&zona= (token)",
+      geojson: "/api/monsters/geojson?search=&category=&nivelAmenaza=&zona= (token)",
+      near: "/api/monsters/near?lng=&lat=&maxDistance= (token)",
+      zonas: "/api/zonas (token)",
+      categorias: "/api/categorias (token)",
+      cazadores: "/api/cazadores (token)",
+      avistamientos: "/api/avistamientos?estado=&monster=&cazador= (token)"
     }
   })
 })

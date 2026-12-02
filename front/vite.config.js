@@ -10,4 +10,8 @@ export default defineConfig({
       '/api': 'http://localhost:3000',
     },
   },
+  build: {
+    // leaflet + geoman + react pesan ~740 kB sin comprimir (~215 kB gzip)
+    chunkSizeWarningLimit: 900,
+  },
 })

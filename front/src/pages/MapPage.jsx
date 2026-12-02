@@ -1,117 +1,258 @@
 import { useCallback, useEffect, useState } from "react"
-import Sidebar from "../components/Sidebar"
+import { api, toQueryString } from "../api/client"
+import { useToast } from "../context/ToastContext"
+import HudPanel from "../components/HudPanel"
 import MapView from "../components/MapView"
+import FilterPanel from "../components/FilterPanel"
+import StatsPanel from "../components/StatsPanel"
+import MonsterForm from "../components/MonsterForm"
+import MonsterTable from "../components/MonsterTable"
+import ZonePanel from "../components/ZonePanel"
+import ZoneModal from "../components/ZoneModal"
 
-const REFRESH_MS = 5 * 60 * 1000 // 5 minutos
+const POLL_MS = 20000 // la tabla y el mapa se sincronizan con MongoDB cada 20 s
 const SEARCH_DELAY_MS = 300 // espera a que el usuario deje de escribir
 
-const EMPTY_FILTERS = { search: "", category: "", nivelAmenaza: "" }
+const EMPTY_FILTERS = { search: "", category: "", nivelAmenaza: "", zona: "" }
 
-// arma ?search=&category=&nivelAmenaza= solo con los filtros que tienen valor
-function toQueryString(filters) {
-  const params = new URLSearchParams()
+// vista principal: mapa + tabla de ubicaciones + zonas
+export default function MapPage() {
+  const toast = useToast()
 
-  Object.entries(filters).forEach(([key, value]) => {
-    const text = String(value).trim()
-    if (text) params.set(key, text)
-  })
-
-  const query = params.toString()
-  return query ? `?${query}` : ""
-}
-
-export default function MapPage({ onLogout }) {
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [appliedFilters, setAppliedFilters] = useState(EMPTY_FILTERS)
-  const [monsters, setMonsters] = useState([])
-  const [categories, setCategories] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
-  const [selectedId, setSelectedId] = useState(null)
-  const [pickedPoint, setPickedPoint] = useState(null) // { lat, lng } del clic en el mapa
+  const [result, setResult] = useState({ features: [], key: null })
+  const [lastUpdate, setLastUpdate] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
 
-  // el texto de busqueda se aplica con un pequeno retraso; los selects de inmediato
+  const [categorias, setCategorias] = useState([])
+  const [zonas, setZonas] = useState([])
+
+  const [selection, setSelection] = useState(null) // { id, fly }
+  const [pickedPoint, setPickedPoint] = useState(null) // { lat, lng } del clic en el mapa
+  const [rightTab, setRightTab] = useState("registro")
+  const [zoneDraft, setZoneDraft] = useState(null) // { geometry } nueva o { zona } a editar
+  const [zoneFocus, setZoneFocus] = useState(null)
+
+  // el texto se aplica con un pequeño retraso
   useEffect(() => {
     const timer = setTimeout(() => setAppliedFilters(filters), SEARCH_DELAY_MS)
     return () => clearTimeout(timer)
   }, [filters])
 
-  // el filtrado lo resuelve el backend con parametros de consulta
+  // ubicaciones: el filtrado lo resuelve el backend con parametros de consulta
   useEffect(() => {
     const controller = new AbortController()
+    const key = JSON.stringify(appliedFilters)
 
-    async function loadMonsters() {
-      setLoading(true)
+    async function load() {
       try {
-        const res = await fetch(`/api/monsters/geojson${toQueryString(appliedFilters)}`, {
-          signal: controller.signal,
-        })
-        const body = await res.json().catch(() => null)
-
-        if (!res.ok) throw new Error(body?.error?.message || `Error ${res.status}`)
-
-        setMonsters(body.features)
-        setError(null)
-      } catch (err) {
-        if (err.name !== "AbortError") setError(`No se pudieron cargar los monstruos (${err.message})`)
-      } finally {
-        if (!controller.signal.aborted) setLoading(false)
+        const body = await api(`/monsters/geojson${toQueryString(appliedFilters)}`, { signal: controller.signal })
+        setResult({ features: body.features, key })
+        setLastUpdate(new Date())
+      } catch (error) {
+        if (error.name !== "AbortError") toast.error(error)
       }
     }
 
-    loadMonsters()
-    const timer = setInterval(loadMonsters, REFRESH_MS)
+    load()
+    const timer = setInterval(load, POLL_MS)
 
     return () => {
       controller.abort()
       clearInterval(timer)
     }
-  }, [appliedFilters, reloadKey])
+  }, [appliedFilters, reloadKey, toast])
 
-  // especies registradas para el filtro de categoria
+  // zonas y categorias (las zonas tambien se refrescan para actualizar el conteo de monstruos)
+  const loadZonas = useCallback(() => {
+    return api("/zonas")
+      .then((body) => setZonas(body.data))
+      .catch((error) => toast.error(error))
+  }, [toast])
+
   useEffect(() => {
-    fetch("/api/monsters/categories")
-      .then((res) => (res.ok ? res.json() : { data: [] }))
-      .then((body) => setCategories(body.data))
-      .catch(() => setCategories([]))
-  }, [reloadKey])
+    loadZonas()
+  }, [loadZonas, reloadKey])
 
-  const handleCreated = useCallback((monster) => {
-    setPickedPoint(null)
-    setSelectedId(monster.id)
-    setReloadKey((key) => key + 1)
-  }, [])
+  useEffect(() => {
+    api("/categorias")
+      .then((body) => setCategorias(body.data))
+      .catch((error) => toast.error(error))
+  }, [toast])
+
+  const reload = useCallback(() => setReloadKey((key) => key + 1), [])
+
+  // ---------- ubicaciones ----------
+
+  const handleCreate = useCallback(
+    async (payload) => {
+      const body = await api("/monsters", { method: "POST", body: payload })
+      toast.success(`"${body.data.name}" registrado en el mapa`)
+      setPickedPoint(null)
+      setSelection({ id: body.data.id, fly: false })
+      reload()
+    },
+    [toast, reload]
+  )
+
+  const handleUpdate = useCallback(
+    async (id, changes) => {
+      const body = await api(`/monsters/${id}`, { method: "PATCH", body: changes })
+      toast.success(`"${body.data.name}" actualizado`)
+      reload()
+    },
+    [toast, reload]
+  )
+
+  const handleDelete = useCallback(
+    async (id, name) => {
+      await api(`/monsters/${id}`, { method: "DELETE" })
+      toast.success(`"${name}" eliminado`)
+      setSelection((current) => (current?.id === id ? null : current))
+      reload()
+    },
+    [toast, reload]
+  )
+
+  const handleSelect = useCallback((id, fly) => setSelection({ id, fly }), [])
+
+  // ---------- zonas ----------
+
+  const handleZoneDrawn = useCallback((geometry) => setZoneDraft({ geometry }), [])
+
+  async function handleZoneSave(data) {
+    if (zoneDraft.zona) {
+      const body = await api(`/zonas/${zoneDraft.zona.id}`, { method: "PATCH", body: data })
+      toast.success(`Zona "${body.data.name}" actualizada`)
+    } else {
+      const body = await api("/zonas", { method: "POST", body: { ...data, geometry: zoneDraft.geometry } })
+      toast.success(`Zona "${body.data.name}" guardada`)
+      setRightTab("zonas")
+    }
+    setZoneDraft(null)
+    loadZonas()
+  }
+
+  async function handleZoneDelete(zona) {
+    try {
+      await api(`/zonas/${zona.id}`, { method: "DELETE" })
+      toast.success(`Zona "${zona.name}" eliminada`)
+      if (filters.zona === zona.id) setFilters((f) => ({ ...f, zona: "" }))
+      loadZonas()
+    } catch (error) {
+      toast.error(error)
+    }
+  }
+
+  function handleZoneFilter(id) {
+    setFilters((f) => ({ ...f, zona: f.zona === id ? "" : id }))
+  }
+
+  const monsters = result.features
+  // se esta buscando mientras el resultado mostrado no corresponde a los filtros aplicados
+  const loading = result.key !== JSON.stringify(appliedFilters)
 
   return (
     <div className="map-page">
-      <Sidebar
-        onLogout={onLogout}
-        filters={filters}
-        onFiltersChange={setFilters}
-        onClearFilters={() => setFilters(EMPTY_FILTERS)}
-        categories={categories}
-        monsters={monsters}
-        loading={loading}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        pickedPoint={pickedPoint}
-        onPickedPointChange={setPickedPoint}
-        onCreated={handleCreated}
-      />
+      <aside className="col-left">
+        <FilterPanel
+          filters={filters}
+          onChange={setFilters}
+          onClear={() => setFilters(EMPTY_FILTERS)}
+          categorias={categorias}
+          zonas={zonas}
+          total={monsters.length}
+          loading={loading}
+        />
+        <StatsPanel monsters={monsters} zonas={zonas} />
+      </aside>
 
-      <div className="map-area">
-        <div className="map-wrapper">
+      <section className="col-map">
+        <HudPanel title="Mapa táctico" code="LEÓN · GTO" className="map-panel">
           <MapView
             monsters={monsters}
-            error={error}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
+            resultKey={result.key}
+            zonas={zonas}
+            categorias={categorias}
+            selection={selection}
+            onSelect={handleSelect}
             pickedPoint={pickedPoint}
             onMapClick={setPickedPoint}
+            onUpdate={handleUpdate}
+            onDelete={handleDelete}
+            onZoneDrawn={handleZoneDrawn}
+            zoneFocus={zoneFocus}
+            activeZoneId={filters.zona}
           />
-        </div>
-      </div>
+        </HudPanel>
+      </section>
+
+      <aside className="col-right">
+        <HudPanel
+          className="side-tabs-panel"
+          title={
+            <span className="tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === "registro"}
+                className={rightTab === "registro" ? "active" : ""}
+                onClick={() => setRightTab("registro")}
+              >
+                Nuevo registro
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === "zonas"}
+                className={rightTab === "zonas" ? "active" : ""}
+                onClick={() => setRightTab("zonas")}
+              >
+                Zonas ({zonas.length})
+              </button>
+            </span>
+          }
+        >
+          {rightTab === "registro" ? (
+            <MonsterForm
+              categorias={categorias}
+              monsters={monsters}
+              pickedPoint={pickedPoint}
+              onPickedPointChange={setPickedPoint}
+              onCreate={handleCreate}
+            />
+          ) : (
+            <ZonePanel
+              zonas={zonas}
+              activeZoneId={filters.zona}
+              onFocus={(id) => setZoneFocus({ id, at: Date.now() })}
+              onFilter={handleZoneFilter}
+              onEdit={(zona) => setZoneDraft({ zona })}
+              onDelete={handleZoneDelete}
+            />
+          )}
+        </HudPanel>
+      </aside>
+
+      <section className="col-table">
+        <MonsterTable
+          monsters={monsters}
+          loading={loading}
+          selectedId={selection?.id}
+          onSelect={handleSelect}
+          lastUpdate={lastUpdate}
+        />
+      </section>
+
+      {zoneDraft && (
+        <ZoneModal
+          zona={zoneDraft.zona}
+          geometry={zoneDraft.geometry}
+          onSave={handleZoneSave}
+          onClose={() => setZoneDraft(null)}
+        />
+      )}
     </div>
   )
 }

@@ -1,11 +1,18 @@
 "use strict"
 
-const mongoose = require("mongoose")
-
 const MonsterModel = require("../models/monster.models")
+const CategoriaModel = require("../models/categoria.models")
+const ZonaModel = require("../models/zona.models")
+const AvistamientoModel = require("../models/avistamiento.models")
 const AppError = require("../utils/appError")
 
 const DEFAULT_MAX_DISTANCE = 5000 // metros
+
+// relaciones que se llenan con populate (la tabla muestra el nombre, no el ObjectId)
+const POPULATE = [
+  { path: "categoria", select: "name color" },
+  { path: "createdBy", select: "name email" }
+]
 
 // evita que caracteres como . * ( ) se interpreten como expresion regular
 function escapeRegex(text){
@@ -19,50 +26,59 @@ class MonsterService{
 
   // filtros opcionales: ver buildFilter
   async getAll(filters = {}){
-    const query = this.buildFilter(filters)
-    const monsters = await this.model.find(query).sort({ createdAt: -1 })
+    const query = await this.buildFilter(filters)
+    const monsters = await this.model
+      .find(query)
+      .populate(POPULATE)
+      .sort({ createdAt: -1 })
 
     return monsters.map((monster) => monster.toJSON())
   }
 
   async getById(id){
     const monster = await this.findOrFail(id)
+    await monster.populate(POPULATE)
 
     return monster.toJSON()
   }
 
-  async create(data){
-    try{
-      const monster = await this.model.create({
-        name: data.name.trim(),
-        especie: data.especie.trim(),
-        descripcion: data.descripcion.trim(),
-        nivelAmenaza: data.nivelAmenaza,
-        location: {
-          type: "Point",
-          coordinates: data.location.coordinates
-        }
-      })
+  async create(data, userId){
+    await this.ensureCategoriaExists(data.categoria)
 
-      return monster.toJSON()
-    } catch(error){
-      throw this.toAppError(error)
-    }
+    const monster = await this.model.create({
+      name: data.name.trim(),
+      especie: data.especie.trim(),
+      descripcion: data.descripcion.trim(),
+      nivelAmenaza: data.nivelAmenaza,
+      categoria: data.categoria,
+      createdBy: userId,
+      location: {
+        type: "Point",
+        coordinates: data.location.coordinates // [lng, lat]
+      }
+    })
+
+    await monster.populate(POPULATE)
+
+    return monster.toJSON()
   }
 
   async update(id, changes){
     const monster = await this.findOrFail(id)
 
-    const textFields = ["name", "especie", "descripcion"]
-
-    textFields.forEach((field) => {
+    for(const field of ["name", "especie", "descripcion"]){
       if(changes[field] !== undefined){
         monster[field] = changes[field].trim()
       }
-    })
+    }
 
     if(changes.nivelAmenaza !== undefined){
       monster.nivelAmenaza = changes.nivelAmenaza
+    }
+
+    if(changes.categoria !== undefined){
+      await this.ensureCategoriaExists(changes.categoria)
+      monster.categoria = changes.categoria
     }
 
     if(changes.location !== undefined){
@@ -72,45 +88,47 @@ class MonsterService{
       }
     }
 
-    try{
-      return (await monster.save()).toJSON()
-    } catch(error){
-      throw this.toAppError(error)
-    }
+    await monster.save()
+    await monster.populate(POPULATE)
+
+    return monster.toJSON()
   }
 
+  // al eliminar un monstruo tambien se eliminan sus avistamientos
   async delete(id){
-    const monster = mongoose.isValidObjectId(id)
-      ? await this.model.findByIdAndDelete(id)
-      : null
+    const monster = await this.model.findByIdAndDelete(id)
 
     if(!monster){
       throw new AppError(404, `No se encontro el monstruo con el id ${id}`)
     }
 
-    return monster.toJSON()
+    const { deletedCount } = await AvistamientoModel.deleteMany({ monster: id })
+
+    return { ...monster.toJSON(), avistamientosEliminados: deletedCount }
   }
 
   // ---------- consultas geoespaciales ----------
 
   // monstruos cercanos a un punto, ordenados del mas cercano al mas lejano
   async getNear({ lng, lat, maxDistance = DEFAULT_MAX_DISTANCE }){
-    const monsters = await this.model.find({
-      location: {
-        $near: {
-          $geometry: {
-            type: "Point",
-            coordinates: [Number(lng), Number(lat)]
-          },
-          $maxDistance: Number(maxDistance)
+    const monsters = await this.model
+      .find({
+        location: {
+          $near: {
+            $geometry: {
+              type: "Point",
+              coordinates: [Number(lng), Number(lat)]
+            },
+            $maxDistance: Number(maxDistance)
+          }
         }
-      }
-    })
+      })
+      .populate(POPULATE)
 
     return monsters.map((monster) => monster.toJSON())
   }
 
-  // FeatureCollection lista para Leaflet / Mapbox / OpenLayers
+  // FeatureCollection lista para Leaflet
   async getGeoJSON(filters = {}){
     const monsters = await this.getAll(filters)
 
@@ -127,9 +145,7 @@ class MonsterService{
   // ---------- auxiliares ----------
 
   async findOrFail(id){
-    const monster = mongoose.isValidObjectId(id)
-      ? await this.model.findById(id)
-      : null
+    const monster = await this.model.findById(id)
 
     if(!monster){
       throw new AppError(404, `No se encontro el monstruo con el id ${id}`)
@@ -138,18 +154,20 @@ class MonsterService{
     return monster
   }
 
-  // lista de especies (categorias) registradas, para llenar el filtro del frontend
-  async getCategories(){
-    const categories = await this.model.distinct("especie")
+  async ensureCategoriaExists(categoriaId){
+    const exists = await CategoriaModel.exists({ _id: categoriaId })
 
-    return categories.sort((a, b) => a.localeCompare(b, "es"))
+    if(!exists){
+      throw new AppError(400, "La categoria indicada no existe")
+    }
   }
 
-  // filtros opcionales:
+  // filtros opcionales (ya validados por el middleware):
   //   search       -> nombre (texto parcial, sin importar mayusculas)
-  //   category     -> especie (texto parcial, sin importar mayusculas). Alias: especie
+  //   category     -> id de la categoria
   //   nivelAmenaza -> nivel de amenaza exacto (1 a 5)
-  buildFilter({ search, category, especie, nivelAmenaza }){
+  //   zona         -> solo los monstruos que estan dentro del poligono de la zona ($geoWithin)
+  async buildFilter({ search, category, nivelAmenaza, zona }){
     const query = {}
 
     const text = typeof search === "string" ? search.trim() : ""
@@ -158,35 +176,32 @@ class MonsterService{
       query.name = { $regex: escapeRegex(text), $options: "i" }
     }
 
-    const categoryValue = category ?? especie
-    const categoryText = typeof categoryValue === "string" ? categoryValue.trim() : ""
-
-    if(categoryText){
-      query.especie = { $regex: escapeRegex(categoryText), $options: "i" }
+    if(category){
+      query.categoria = category
     }
 
-    if(nivelAmenaza !== undefined && nivelAmenaza !== ""){
-      const nivel = Number(nivelAmenaza)
+    if(nivelAmenaza){
+      query.nivelAmenaza = Number(nivelAmenaza)
+    }
 
-      if(!Number.isInteger(nivel) || nivel < 1 || nivel > 5){
-        throw new AppError(400, "El filtro nivelAmenaza debe ser un numero entero entre 1 y 5")
+    if(zona){
+      const zonaDoc = await ZonaModel.findById(zona)
+
+      if(!zonaDoc){
+        throw new AppError(404, `No se encontro la zona con el id ${zona}`)
       }
 
-      query.nivelAmenaza = nivel
+      query.location = {
+        $geoWithin: {
+          $geometry: {
+            type: "Polygon",
+            coordinates: zonaDoc.geometry.coordinates
+          }
+        }
+      }
     }
 
     return query
-  }
-
-  // convierte errores de mongoose en AppError
-  toAppError(error){
-    if(error.name === "ValidationError"){
-      const details = Object.values(error.errors).map((e) => e.message)
-
-      return new AppError(400, "La informacion enviada no es valida", details)
-    }
-
-    return error
   }
 }
 
